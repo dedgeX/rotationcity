@@ -5,3 +5,5 @@ node_modules/
 .next/
 *.sqlite
 research/data/
+__pycache__/
+*.pyc

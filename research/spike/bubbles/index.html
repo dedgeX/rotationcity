@@ -3,277 +3,635 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bagMig — where memecoin sellers went</title>
+<title>bagMig: where memecoin sellers went</title>
+<meta name="claude:search" content="An interactive bubble map of Solana memecoin rotation: each bubble is a coin that sellers of the day's top memecoins bought next, sized by how many wallets bought it. People drag the floating bubbles, open a coin to see where its buyers came from and where its sellers went, and step through days. It looks like a sea of coin pictures, like a bubble chart or flow map.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --water: #DCE6EC;   /* map background: pale current-chart blue */
-    --deep: #0F2338;    /* ink */
-    --mist: #6B8193;    /* secondary text */
-    --inflow: #4B32E0;  /* money arriving */
-    --outflow: #0E9C83; /* money leaving onward */
-    --rush: #FFC23D;    /* same-hour pile-in */
-    --foam: #F6F9FB;    /* panel */
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body {
-    background: var(--water); color: var(--deep);
-    font-family: "Bricolage Grotesque", system-ui, sans-serif;
-    font-variant-numeric: tabular-nums; overflow: hidden;
-  }
-  .app { display: grid; grid-template-columns: 1fr 360px; height: 100vh; }
-  .stage { position: relative; overflow: hidden; }
-  header { position: absolute; left: 32px; top: 24px; max-width: 440px; pointer-events: none; z-index: 2; }
-  h1 {
-    margin: 0; font-weight: 800; font-stretch: 78%;
-    font-size: clamp(34px, 5vw, 68px); line-height: .92; letter-spacing: -.02em; max-width: 11ch;
-  }
-  .lede { margin: 12px 0 0; max-width: 46ch; font-size: 15px; line-height: 1.45; color: var(--mist); }
-  nav.trail { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
-  nav.trail button {
-    font: inherit; font-size: 14px; border: 0; border-radius: 999px; padding: 5px 12px;
-    background: rgba(15,35,56,.08); color: var(--deep); cursor: pointer;
-  }
-  nav.trail button[aria-current="true"] { background: var(--deep); color: var(--foam); cursor: default; }
-  nav.trail button:focus-visible, .node:focus-visible { outline: 3px solid var(--inflow); outline-offset: 3px; }
-  #map { display: block; width: 100%; height: 100%; }
-  .node { cursor: pointer; }
-  .node:focus { outline: none; }
-  .node .ring { fill: none; stroke: var(--deep); stroke-width: 1.5; stroke-opacity: .25; }
-  .node.top .ring { stroke-dasharray: 3 3; stroke-opacity: .7; }
-  .node:hover .ring, .node:focus-visible .ring { stroke-opacity: 1; stroke-width: 2.5; }
-  .node .sym { font-weight: 700; fill: var(--deep); paint-order: stroke; stroke: var(--water); stroke-width: 4px; stroke-linejoin: round; }
-  .node .pct { fill: var(--mist); font-size: 12px; paint-order: stroke; stroke: var(--water); stroke-width: 4px; }
-  .bolt { fill: var(--rush); stroke: var(--deep); stroke-width: 1; }
-  .link { fill: none; stroke-linecap: round; }
-  .link.in { stroke: var(--inflow); stroke-opacity: .35; }
-  .link.out { stroke: var(--outflow); stroke-opacity: .35; }
-  .link.pile { stroke: var(--rush); stroke-opacity: .9; }
-  .colhead { font-size: 13px; fill: var(--mist); }
-  aside {
-    background: var(--foam); padding: 28px 26px; overflow-y: auto;
-    border-left: 1px solid rgba(15,35,56,.1); font-size: 15px; line-height: 1.5;
-  }
-  aside h2 { margin: 0; font-size: 40px; font-weight: 800; font-stretch: 80%; line-height: 1; word-break: break-word; }
-  aside .full { color: var(--mist); margin: 4px 0 18px; }
-  aside p { margin: 0 0 12px; }
-  aside .rushnote { background: #FFF2CC; border-radius: 10px; padding: 10px 12px; }
-  aside h3 { margin: 22px 0 8px; font-size: 15px; font-weight: 700; }
-  .bars { list-style: none; margin: 0; padding: 0; }
-  .bars li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin-bottom: 8px; cursor: pointer; }
-  .bars li:hover .nm { text-decoration: underline; }
-  .bars .bar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--inflow); opacity: .7; }
-  .bars.out .bar { background: var(--outflow); }
-  .bars .n { color: var(--mist); }
-  aside a { color: var(--inflow); }
-  .foot { margin-top: 26px; font-size: 13px; color: var(--mist); }
-  .key { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--mist); margin: 6px 0 0; }
-  .key i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
-  @media (max-width: 860px) {
-    body { overflow: auto; }
-    .app { grid-template-columns: 1fr; grid-template-rows: 78vh auto; height: auto; }
-    aside { border-left: 0; border-top: 1px solid rgba(15,35,56,.1); }
-    header { left: 16px; right: 16px; top: 16px; }
-  }
+/* VOICE: a trader's instrument, plain-spoken, numbers first.
+   IDEA: a current chart of the sea: coins float, money drifts between them.
+   PICTURE: the floating coin bubbles themselves, the whole stage.
+   COLOUR and TYPE: pale sea by day, night sea by dark; violet = money in, teal = money on, yellow = same-hour rush. Unbounded for names, Figtree for text.
+   LAYOUT: top bar with title, views and search; the sea fills the stage; a side panel reads the selection; a day strip at the bottom. */
+:root{
+  --water:#DCE6EC; --deep:#0F2338; --mist:#5F7587; --inflow:#4B32E0; --outflow:#0E9C83;
+  --rush:#FFC23D; --foam:#F6F9FB; --chip:rgba(15,35,56,.08); --line:rgba(15,35,56,.12); --rushbg:#FFF2CC;
+  --up:#0F9D58; --down:#D93B3B; --flat:#8A9AA8;
+}
+:root[data-theme="dark"]{
+  --water:#0E2235; --deep:#E4EDF3; --mist:#94AABB; --inflow:#A394FF; --outflow:#3CCFB0;
+  --foam:#132C43; --chip:rgba(228,237,243,.1); --line:rgba(228,237,243,.14); --rushbg:#3B331A;
+  --up:#3DDC84; --down:#FF6B6B; --flat:#6F8597;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--water);color:var(--deep);font:15px/1.5 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden;transition:background-color .3s,color .3s}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100vh}
+.stage{position:relative;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.top{padding:18px 24px 6px;display:grid;gap:10px;z-index:2}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+h1{margin:0;font:800 clamp(22px,2.6vw,34px)/1.05 Unbounded,system-ui,sans-serif;letter-spacing:-.01em}
+.lede{margin:0;color:var(--mist);max-width:78ch}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button,input{font:inherit;color:inherit}
+.chip{border:0;border-radius:999px;padding:7px 13px;background:var(--chip);cursor:pointer;font-size:14px;min-height:36px}
+.chip[aria-pressed="true"]{background:var(--deep);color:var(--foam)}
+.chip:disabled{opacity:.4;cursor:default}
+.search{position:relative}
+.search input{border:1px solid var(--line);background:var(--foam);border-radius:999px;padding:7px 14px;width:220px;font-size:16px;min-height:36px}
+.trail{display:flex;flex-wrap:wrap;gap:6px}
+.trail button{border:0;border-radius:999px;padding:5px 12px;background:var(--chip);cursor:pointer;font-size:14px}
+.trail button[aria-current="true"]{background:var(--inflow);color:#fff;cursor:default}
+.theme{margin-left:auto;border:1px solid var(--line);background:var(--foam);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px;min-height:36px}
+:focus-visible{outline:3px solid var(--inflow);outline-offset:2px}
+#map{display:block;width:100%;height:100%}
+.node{cursor:pointer}.node.drag{cursor:grab}.node.drag:active{cursor:grabbing}.node:focus{outline:none}
+.node .ring{fill:none;stroke:var(--deep);stroke-width:1.5;stroke-opacity:.25}
+.node.top .ring{stroke-dasharray:3 3;stroke-opacity:.7}
+.node.up .ring{stroke:var(--up);stroke-opacity:1;stroke-width:4;stroke-dasharray:none}
+.node.down .ring{stroke:var(--down);stroke-opacity:1;stroke-width:4;stroke-dasharray:none}
+.node.flat .ring{stroke:var(--flat);stroke-opacity:1;stroke-width:3;stroke-dasharray:none}
+.node:hover .ring,.node:focus-visible .ring{stroke-opacity:1;stroke-width:3}
+.node .sym{font:700 13px Figtree,sans-serif;fill:var(--deep);paint-order:stroke;stroke:var(--water);stroke-width:4px;stroke-linejoin:round}
+.node .sub{fill:var(--mist);font-size:12px;paint-order:stroke;stroke:var(--water);stroke-width:4px}
+.node .sub.up{fill:var(--up)}.node .sub.down{fill:var(--down)}
+.tag{font:800 9px Unbounded,sans-serif;fill:#0F2338}
+.tagbg{fill:var(--rush)}
+.bolt{fill:var(--rush);stroke:#0F2338;stroke-width:1}
+.link{fill:none;stroke-linecap:round}
+.link.in{stroke:var(--inflow);stroke-opacity:.35}.link.out{stroke:var(--outflow);stroke-opacity:.35}
+.link.pile{stroke:var(--rush);stroke-opacity:.9}
+.colhead{font-size:13px;fill:var(--mist)}
+.empty{font-size:15px;fill:var(--mist)}
+.days{position:absolute;left:24px;bottom:16px;z-index:3;display:flex;align-items:flex-end;gap:2px;background:var(--foam);border:1px solid var(--line);border-radius:14px;padding:8px 10px;max-width:calc(100% - 48px);overflow-x:auto}
+.days button{border:0;background:none;color:var(--mist);cursor:pointer;border-radius:8px;padding:4px 6px;display:grid;justify-items:center;gap:3px;font-size:13px;white-space:nowrap}
+.days .tick{width:22px;border-radius:3px 3px 0 0;background:var(--chip)}
+.days button[aria-pressed="true"]{color:var(--deep);font-weight:700}
+.days button[aria-pressed="true"] .tick{background:var(--inflow)}
+.days .play{align-self:center;margin-right:6px;color:var(--deep);background:var(--chip);padding:7px 13px;border-radius:999px;font-size:14px}
+.legend{position:absolute;right:16px;bottom:16px;z-index:3;background:var(--foam);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--mist);display:grid;gap:3px;max-width:240px}
+.legend b{color:var(--deep);font-weight:700}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:6px;border:3px solid}
+aside{background:var(--foam);padding:24px 24px 40px;overflow-y:auto;border-left:1px solid var(--line);transition:background-color .3s}
+aside h2{margin:0;font:800 30px/1.05 Unbounded,sans-serif;word-break:break-word}
+aside .full{color:var(--mist);margin:4px 0 14px}
+aside p{margin:0 0 12px}
+aside h3{margin:22px 0 8px;font-size:15px;font-weight:700}
+.finding{font-size:17px;line-height:1.45;margin-bottom:14px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.facts div{background:var(--chip);border-radius:10px;padding:8px 10px}
+.facts b{display:block;font-size:17px;white-space:nowrap}
+.facts span{font-size:12px;color:var(--mist)}
+.verdict{border-radius:10px;padding:10px 12px;background:var(--chip);margin-bottom:12px}
+.verdict.rush{background:var(--rushbg)}
+.verdict b{display:block}
+.rushnote{background:var(--rushbg);border-radius:10px;padding:10px 12px}
+.bars{list-style:none;margin:0;padding:0}
+.bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin-bottom:8px;cursor:pointer}
+.bars li:hover .nm{text-decoration:underline}
+.bars .bar{grid-column:1/-1;height:5px;border-radius:3px;background:var(--inflow);opacity:.75}
+.bars.out .bar{background:var(--outflow)}
+.bars .n{color:var(--mist);white-space:nowrap}
+.up{color:var(--up)}.down{color:var(--down)}
+aside a{color:var(--inflow)}
+details{background:var(--chip);border-radius:10px;padding:10px 12px;margin:0 0 12px}
+details summary{cursor:pointer;font-weight:700}
+details p{margin:8px 0 0}
+.hist{display:block;margin:4px 0 6px}
+.hist text{font-size:11px;fill:var(--mist)}
+.hist rect{fill:var(--chip)}.hist rect.on{fill:var(--inflow)}.hist rect.cur{stroke:var(--deep);stroke-width:1.5}
+.foot{margin-top:26px;font-size:13px;color:var(--mist)}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mist);font-size:16px}
+@media (max-width:900px){
+  body{overflow:auto}
+  .app{grid-template-columns:1fr;grid-template-rows:88vh auto;height:auto}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  .legend{display:none}
+  .search input{width:160px}
+}
+@media (max-width:600px){
+  .top{padding:12px 14px 4px;gap:8px}
+  h1{font-size:19px}
+  .lede{font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{white-space:nowrap;flex:none}
+  .row{gap:6px 8px}
+  .search input{width:150px}
+  .days{left:10px;bottom:10px;padding:6px 8px}
+  aside{padding:20px 16px 40px}
+}
 </style>
 </head>
 <body>
 <div class="app">
   <main class="stage" id="stage">
-    <header>
-      <h1 id="title">Where memecoin sellers went</h1>
-      <p class="lede" id="lede"></p>
+    <div class="top">
+      <div class="row">
+        <h1>Where memecoin sellers went</h1>
+        <button class="theme" id="theme" type="button"></button>
+      </div>
+      <p class="lede" id="lede">Loading the day's flows…</p>
+      <div class="row">
+        <div class="chips" id="lenses" role="group" aria-label="View"></div>
+        <form class="search" id="searchForm" role="search">
+          <input id="search" list="coins" placeholder="Find a coin: symbol or mint" aria-label="Find a coin" autocomplete="off">
+          <datalist id="coins"></datalist>
+        </form>
+        <button class="chip" id="orgBtn" type="button" aria-pressed="false" title="Hide wallets that bought a coin in its first hour together with 7+ others: launch snipers and bundles">Organic only</button>
+        <button class="chip" id="nextBtn" type="button" aria-pressed="false" title="Colour each coin by its price move the day after the map would have been published">What happened next</button>
+      </div>
       <nav class="trail" id="trail" aria-label="Path"></nav>
-    </header>
-    <svg id="map" role="img" aria-label="Bubble map of where wallets moved"></svg>
+    </div>
+    <div style="position:relative;min-height:0">
+      <svg id="map" role="img" aria-label="Bubble map of where wallets moved"></svg>
+      <div class="loading" id="loading">Loading…</div>
+      <div class="days" id="days" role="group" aria-label="Day"></div>
+      <div class="legend" id="legend"></div>
+    </div>
   </main>
   <aside id="panel" aria-live="polite"></aside>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script>
+{
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const T = reduce ? 0 : 650;
-const fmt = d3.format(","), usd = v => "$" + d3.format(",.0f")(v), pct = d3.format(".1%");
-const svg = d3.select("#map"), stage = document.getElementById("stage");
-let D, trail = [];
+const T = reduce ? 0 : 600;
+const fmt = d3.format(","), usd = v => v >= 1e6 ? "$" + d3.format(".3~s")(v).replace("G", "B") : "$" + d3.format(",.0f")(v);
+const pct = d3.format(".1%"), pts = v => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(1) + " pts";
+const ret = v => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(0) + "%";
+const svg = d3.select("#map"), box = svg.node().parentNode;
+let D, DAYS = [], RAW = [], di = 0, trail = [], playing = null, lens = "most", showNext = false, organic = false, live = null;
+let IMG = {}, OUT = {}, STEADY = new Map();
+const pos = new Map();  // where each coin's bubble sits, kept across days and views
 
-fetch("data.json").then(r => r.json()).then(data => {
-  D = data;
-  D.list = Object.entries(D.nodes).map(([mint, n]) => ({ mint, ...n, rush: n.rush && n.rush.w >= 12 && n.rush.w >= .6 * n.in_w ? n.rush : null }));
-  D.by = Object.fromEntries(D.list.map(n => [n.mint, n]));
-  D.list.forEach(n => { if (!n.rush) { const p = D.edges.filter(e => e.d === n.mint && e.pile).sort((a, b) => b.pile.w - a.pile.w)[0]; if (p) n.rush = p.pile; } });
-  const symCount = d3.rollup(D.list, v => v.length, n => n.sym);
-  D.dup = new Set([...symCount].filter(([k, c]) => c > 1).map(([k]) => k));
-  D.into = d3.group(D.edges, e => e.d);
-  D.from = d3.group(D.edges, e => e.s);
-  const hrs = (D.window[1] - D.window[0]) / 3600;
+// ---------- theme ----------
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const themeBtn = document.getElementById("theme");
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  themeBtn.textContent = t === "dark" ? "Light mode" : "Dark mode";
+}
+setTheme(store.get("bagmig-theme") || document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+themeBtn.onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; store.set("bagmig-theme", t); setTheme(t); };
+
+// ---------- data ----------
+const getJSON = f => fetch(f).then(r => r.ok ? r.json() : null).catch(() => null);
+function prep(day, meta, prev) {
+  day.id = meta.id; day.label = meta.label;
+  const end = day.window[1] + 24 * 3600;
+  day.list = Object.entries(day.nodes).map(([mint, n]) => {
+    const share = n.in_w / day.buyers;
+    const age = n.created ? (end - Date.parse(n.created) / 1000) / 3600 : null;
+    return { mint, ...n, share, age, isNew: age !== null && age < 24,
+      rush: n.rush && n.rush.w >= 12 && n.rush.w >= .6 * n.in_w ? n.rush : null };
+  });
+  day.by = Object.fromEntries(day.list.map(n => [n.mint, n]));
+  day.into = d3.group(day.edges, e => e.d);
+  day.from = d3.group(day.edges, e => e.s);
+  for (const n of day.list) {
+    const ins = (day.into.get(n.mint) || []).slice().sort((a, b) => b.w - a.w);
+    n.nSrc = ins.length; n.topSrc = ins[0] || null; n.topShare = ins[0] ? ins[0].w / n.in_w : 0;
+    if (!n.rush && ins[0] && ins[0].pile) n.rush = ins[0].pile;
+    const p = prev && prev.by[n.mint];
+    n.prevShare = prev ? (p ? p.share : 0) : null;
+    n.delta = prev ? n.share - n.prevShare : null;
+  }
+  // name families: several coins sharing one symbol (copycats). The one the crowd means = deepest liquidity, else most bought.
+  day.fam = d3.group(day.list.filter(n => n.in_w >= 2 || n.src), n => (n.sym || "").trim().toLowerCase());
+  for (const [k, v] of day.fam) {
+    if (!k || v.length < 2) { day.fam.delete(k); continue; }
+    v.sort((a, b) => (b.liq || 0) - (a.liq || 0) || b.in_w - a.in_w);
+    v.forEach((n, i) => { n.famKey = k; n.famSize = v.length; n.famFirst = i === 0; });
+  }
+  const symCount = d3.rollup(day.list, v => v.length, n => n.sym);
+  day.dup = new Set([...symCount].filter(([, c]) => c > 1).map(([k]) => k));
+  day.rank = new Map(day.list.slice().sort((a, b) => b.in_w - a.in_w).map((n, i) => [n.mint, i + 1]));
+  return day;
+}
+
+(async () => {
+  const metas = await getJSON("days.json");
+  if (!metas) { document.getElementById("loading").textContent = "No data found next to this page."; return; }
+  const raw = await Promise.all(metas.map(m => getJSON(m.file)));
+  RAW = metas.map((m, i) => ({ meta: m, data: raw[i] })).filter(x => x.data);
+  build();
+  OUT = (await getJSON("outcomes.json")) || {};
+  document.getElementById("loading").remove();
+  drawLenses(); drawDays(); setDay(DAYS.length - 1);
+  const idx = await getJSON("img/img_index.json");  // pictures arrive after the first paint
+  if (idx) { for (const f of Object.keys(idx)) Object.assign(IMG, (await getJSON("img/" + f)) || {}); render(cur(), true); }
+  addEventListener("resize", () => render(cur(), true));
+  addEventListener("keydown", ev => {
+    if (ev.target.closest("input")) return;
+    if (ev.key === "ArrowLeft" && di > 0) setDay(di - 1);
+    if (ev.key === "ArrowRight" && di < DAYS.length - 1) setDay(di + 1);
+    if (ev.key === "Escape") go(null);
+  });
+})();
+
+// organic view: the same day with launch-fleet wallets taken out (days collected before tagging stay as they are)
+const canOrganic = d => d.buyers_c !== undefined;
+function view(d) {
+  if (!organic || !canOrganic(d)) return { ...d };
+  const nodes = {};
+  for (const [m, n] of Object.entries(d.nodes)) if (n.in_wc > 0 || n.src) nodes[m] = { ...n, in_w: n.in_wc, in_usd: n.in_usd_c, out_w: n.out_wc, rush: null };
+  return { ...d, nodes, buyers: d.buyers_c, edges: d.edges.filter(e => e.wc >= 2 && nodes[e.d] && nodes[e.s]).map(e => ({ ...e, w: e.wc, pile: null })) };
+}
+function build() {
+  DAYS = [];
+  for (const r of RAW) DAYS.push(prep(view(r.data), r.meta, DAYS[DAYS.length - 1]));
+  STEADY = d3.rollup(DAYS.flatMap(d => [...d.rank].filter(([, r]) => r <= 20).map(([m]) => m)), v => v.length, m => m);
+}
+
+const cur = () => trail[trail.length - 1] || null;
+const sym = n => "$" + (n.sym || n.mint.slice(0, 4)).slice(0, 14) + (D && D.dup.has(n.sym) ? " " + n.mint.slice(0, 4) : "");
+const img = n => IMG[n.mint] || (n.img && location.hostname === "127.0.0.1" ? n.img : "");
+const outcome = m => (OUT.returns && OUT.returns[D.id] && OUT.returns[D.id][m]) || null;
+const hasNext = d => !!(OUT.returns && OUT.returns[d.id] && Object.values(OUT.returns[d.id]).some(r => r.next !== null));
+
+function setDay(i) {
+  di = i; D = DAYS[i];
+  const where = D.id === "live" ? "In the last 24 hours" : `On ${D.label}`;
   document.getElementById("lede").textContent =
-    `We followed ${fmt(D.followed)} wallets that sold one of today's top ${D.tokens} memecoins, ` +
-    `and looked at what they bought in the next 24 hours. ${fmt(D.buyers)} bought something: ` +
-    `${fmt(D.distinct_dests)} different coins. Here are the ones they bought most.`;
-  go(null);
-  addEventListener("resize", () => render(trail[trail.length - 1] || null, true));
-});
+    `${where} we followed ${fmt(D.followed)} wallets that sold one of the day's top ${D.tokens} memecoins and watched what they bought in the next 24 hours. ` +
+    `${fmt(D.buyers)} bought something, ${fmt(D.distinct_dests)} different coins in all.` +
+    (organic && canOrganic(D) ? ` Showing the organic crowd: ${fmt(D.fleet_wallets)} launch-fleet wallets removed.` : organic ? " This day was collected before fleets were tagged, so it shows everyone." : "");
+  trail = trail.filter(m => D.by[m]);
+  d3.selectAll("#days button.day").attr("aria-pressed", (d, j) => j === i);
+  const nb = document.getElementById("nextBtn"); nb.disabled = !hasNext(D);
+  if (nb.disabled) { showNext = false; nb.setAttribute("aria-pressed", "false"); }
+  d3.select("#coins").selectAll("option").data(D.list.filter(n => n.in_w >= 2 || n.src), n => n.mint).join("option")
+    .attr("value", n => sym(n)).text(n => n.name || "");
+  drawTrail(); render(cur()); panel(cur()); legend();
+}
 
-const sym = n => "$" + (n.sym || n.mint.slice(0, 4)).slice(0, 14) + (D.dup && D.dup.has(n.sym) ? " " + n.mint.slice(0, 4) : "");
+// ---------- controls ----------
+const LENSES = [
+  { k: "most", label: "Most bought", tip: "Size = wallets that bought it" },
+  { k: "rising", label: "Rising", tip: "Size = gain in share of buyers since the day before" },
+  { k: "new", label: "New coins", tip: "Coins launched in the 24 hours before the watch ended" },
+  { k: "fleets", label: "Fleets", tip: "Most buyers arrived within one hour" },
+  { k: "copy", label: "Copycats", tip: "Coins sharing a name, grouped together" },
+];
+function drawLenses() {
+  d3.select("#lenses").selectAll("button").data(LENSES).join("button").attr("class", "chip").attr("type", "button")
+    .attr("title", d => d.tip).text(d => d.label).attr("aria-pressed", d => d.k === lens)
+    .on("click", (ev, d) => { lens = d.k; d3.selectAll("#lenses button").attr("aria-pressed", x => x.k === lens); trail = []; drawTrail(); render(null); panel(null); legend(); });
+  document.getElementById("nextBtn").onclick = function () {
+    showNext = !showNext; this.setAttribute("aria-pressed", showNext); render(cur(), true); panel(cur()); legend();
+  };
+  document.getElementById("orgBtn").onclick = function () {
+    organic = !organic; this.setAttribute("aria-pressed", organic); build(); setDay(di);
+  };
+  const input = document.getElementById("search");
+  document.getElementById("searchForm").onsubmit = ev => {
+    ev.preventDefault();
+    const q = input.value.trim().toLowerCase().replace(/^\$/, "");
+    if (!q) return;
+    const hit = D.list.filter(n => n.mint.toLowerCase() === q || sym(n).toLowerCase().replace(/^\$/, "") === q || (n.sym || "").toLowerCase() === q)
+      .sort((a, b) => b.in_w + b.out_w - a.in_w - a.out_w)[0];
+    if (hit) { input.value = ""; go(hit.mint); return; }
+    input.setCustomValidity("Not in this day's map"); input.reportValidity();
+    setTimeout(() => input.setCustomValidity(""), 1500);
+  };
+}
+
+function drawDays() {
+  const bx = d3.select("#days");
+  bx.append("button").attr("class", "play").attr("type", "button").text("Play")
+    .on("click", function () {
+      if (playing) { stop(); return; }
+      this.textContent = "Pause"; if (di === DAYS.length - 1) setDay(0);
+      playing = setInterval(() => { if (di < DAYS.length - 1) setDay(di + 1); else stop(); }, 2800);
+    });
+  const maxB = d3.max(DAYS, d => d.buyers);
+  const b = bx.selectAll("button.day").data(DAYS).join("button").attr("class", "day").attr("type", "button")
+    .attr("aria-label", d => `${d.label}: ${d.buyers} wallets bought something`).on("click", (ev, d) => { stop(); setDay(DAYS.indexOf(d)); });
+  b.append("span").attr("class", "tick").style("height", d => 6 + 22 * d.buyers / maxB + "px");
+  b.append("span").text(d => d.label);
+}
+function stop() { if (playing) clearInterval(playing); playing = null; d3.select("#days .play").text("Play"); }
 
 function go(mint) {
+  stop();
   if (mint === null) trail = [];
   else { const i = trail.indexOf(mint); trail = i >= 0 ? trail.slice(0, i + 1) : [...trail, mint]; }
   drawTrail(); render(mint); panel(mint);
 }
-
 function drawTrail() {
-  const nav = d3.select("#trail");
+  const nav = d3.select("#trail"); nav.selectAll("button").remove();
+  if (!trail.length) return;
   const items = [{ k: null, label: "All coins" }, ...trail.map(m => ({ k: m, label: sym(D.by[m]) }))];
-  nav.selectAll("button").remove();
-  nav.selectAll("button").data(items).enter().append("button")
-    .text(d => d.label)
-    .attr("aria-current", (d, i) => i === items.length - 1)
-    .on("click", (ev, d) => go(d.k));
+  nav.selectAll("button").data(items).enter().append("button").attr("type", "button").text(d => d.label)
+    .attr("aria-current", (d, i) => i === items.length - 1).on("click", (ev, d) => go(d.k));
 }
 
+function legend() {
+  const L = d3.select("#legend").html("");
+  L.append("div").append("b").text(LENSES.find(l => l.k === lens).tip);
+  L.append("div").html(`<svg width="14" height="14" viewBox="-7 -12 14 24" style="vertical-align:-2px;margin-right:6px"><path class="bolt" d="M2,-11 L-6,2 L-1,2 L-3,11 L6,-2 L1,-2 Z"/></svg>most buyers came within one hour`);
+  L.append("div").text("NEW: launched in the last 24 hours. ×3: three coins share this name. Dashed ring: one of the coins being sold.");
+  if (showNext) L.append("div").html(`<span class="sw" style="border-color:var(--up)"></span>up 20%+ the next day<br><span class="sw" style="border-color:var(--down)"></span>down 20%+<br><span class="sw" style="border-color:var(--flat)"></span>in between`);
+}
+
+// ---------- bubbles ----------
 function bubble(sel, r) {
-  // one bubble: token picture clipped to a circle, ring, label, optional pile-in bolt
-  sel.attr("class", d => "node" + (d.src ? " top" : "")).attr("tabindex", 0).attr("role", "button")
+  sel.attr("class", d => {
+    let c = "node" + (d.src ? " top" : "");
+    if (showNext) { const o = outcome(d.mint); if (o && o.next !== null) c += o.next >= .2 ? " up" : o.next <= -.2 ? " down" : " flat"; }
+    return c;
+  }).attr("tabindex", 0).attr("role", "button")
     .attr("aria-label", d => `${sym(d)}: ${d.in_w} wallets bought it`)
     .on("click", (ev, d) => go(d.mint))
     .on("keydown", (ev, d) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(d.mint); } });
   sel.selectAll("*").remove();
-  sel.append("clipPath").attr("id", d => "c" + d.mint).append("circle").attr("r", d => r(d));
-  sel.append("circle").attr("r", d => r(d)).attr("fill", d => d3.interpolateRgb("#B8C9D6", "#8FA7BA")((d.mint.charCodeAt(3) % 10) / 10));
-  sel.filter(d => !d.img).append("text").attr("text-anchor", "middle").attr("dy", ".35em")
-    .attr("font-size", d => r(d) * .7).attr("font-weight", 800).attr("fill", "#F6F9FB").text(d => (d.sym || "?").slice(0, 2));
-  sel.filter(d => d.img).append("image").attr("href", d => d.img)
+  const id = d => "c" + d.mint + (d.center ? "x" : "");
+  sel.append("clipPath").attr("id", id).append("circle").attr("r", d => r(d));
+  sel.append("circle").attr("r", d => r(d)).attr("fill", d => d3.interpolateRgb("#9FB4C4", "#6E879B")((d.mint.charCodeAt(3) % 10) / 10));
+  sel.filter(d => !img(d)).append("text").attr("text-anchor", "middle").attr("dy", ".35em")
+    .attr("font-size", d => r(d) * .62).attr("font-weight", 800).attr("font-family", "Unbounded").attr("fill", "#F6F9FB").text(d => (d.sym || "?").slice(0, 2));
+  sel.filter(d => img(d)).append("image").attr("href", d => img(d))
     .attr("x", d => -r(d)).attr("y", d => -r(d)).attr("width", d => 2 * r(d)).attr("height", d => 2 * r(d))
-    .attr("clip-path", d => `url(#c${d.mint})`).attr("preserveAspectRatio", "xMidYMid slice");
+    .attr("clip-path", d => `url(#${id(d)})`).attr("preserveAspectRatio", "xMidYMid slice");
   sel.append("circle").attr("class", "ring").attr("r", d => r(d));
-  sel.append("text").attr("class", "sym").attr("text-anchor", "middle")
-    .attr("y", d => r(d) + 16).attr("font-size", d => Math.max(12, Math.min(18, r(d) / 3))).text(d => sym(d));
-  sel.append("text").attr("class", "pct").attr("text-anchor", "middle").attr("y", d => r(d) + 31)
-    .text(d => d.label ?? pct(d.in_w / D.buyers));
+  sel.filter(d => r(d) >= 14 || d.center || d.e).append("text").attr("class", "sym").attr("text-anchor", "middle").attr("y", d => r(d) + 15)
+    .attr("font-size", d => Math.max(12, Math.min(17, r(d) / 3))).text(d => sym(d));
+  sel.filter(d => r(d) >= 20 || d.center || d.e || showNext).append("text").attr("class", d => "sub" + subCls(d)).attr("text-anchor", "middle").attr("y", d => r(d) + 29).text(d => d.label ?? sub(d));
   sel.filter(d => d.rush).append("path").attr("class", "bolt")
-    .attr("transform", d => `translate(${r(d) * .62},${-r(d) * .82}) scale(${Math.max(.8, Math.min(1.5, r(d) / 40))})`)
+    .attr("transform", d => `translate(${r(d) * .66},${-r(d) * .8}) scale(${Math.max(.8, Math.min(1.5, r(d) / 40))})`)
     .attr("d", "M2,-11 L-6,2 L-1,2 L-3,11 L6,-2 L1,-2 Z");
+  const fb = sel.filter(d => d.famSize && !d.center).append("g").attr("transform", d => `translate(${-r(d) * .7},${r(d) * .72})`);
+  fb.append("circle").attr("r", 10).attr("fill", "var(--foam)").attr("stroke", "var(--deep)").attr("stroke-width", 1);
+  fb.append("text").attr("text-anchor", "middle").attr("dy", "4").attr("font-size", 10).attr("font-weight", 700).attr("fill", "var(--deep)").text(d => "×" + d.famSize);
+  const nw = sel.filter(d => d.isNew).append("g").attr("transform", d => `translate(${-r(d) * .72},${-r(d) * .78})`);
+  nw.append("rect").attr("class", "tagbg").attr("x", -15).attr("y", -8).attr("width", 30).attr("height", 15).attr("rx", 7);
+  nw.append("text").attr("class", "tag").attr("text-anchor", "middle").attr("dy", "3").text("NEW");
+}
+function sub(d) {
+  if (showNext) { const o = outcome(d.mint); if (o && o.next !== null) return `${ret(o.next)} next day`; }
+  if (lens === "rising" && d.delta !== null) return pts(d.delta);
+  if (lens === "fleets" && d.rush) return `${d.rush.w} in 1 hour`;
+  if (lens === "new" && d.age !== null) return d.age < 48 ? `${Math.round(d.age)}h old` : `${Math.round(d.age / 24)}d old`;
+  return pct(d.share);
+}
+function subCls(d) {
+  if (showNext) { const o = outcome(d.mint); if (o && o.next !== null) return o.next >= 0 ? " up" : " down"; }
+  return "";
 }
 
 function render(mint, instant) {
-  const W = stage.clientWidth, H = stage.clientHeight;
-  const top = document.querySelector("header").getBoundingClientRect().height + 30;
+  const W = box.clientWidth, H = box.clientHeight;
   svg.attr("viewBox", [0, 0, W, H]);
   svg.selectAll("*").interrupt();
+  if (live) { live.stop(); live = null; }
   const t = instant ? 0 : T;
   svg.selectAll("g.layer").style("pointer-events", "none").transition().duration(t / 2).style("opacity", 0).remove();
   const g = svg.append("g").attr("class", "layer").style("opacity", 0);
   g.transition().delay(t / 3).duration(t).style("opacity", 1);
-  mint ? focus(g, mint, W, H, top) : overview(g, W, H, top);
+  const isFocus = !!(mint && D.by[mint]);
+  d3.select("#legend").style("display", isFocus ? "none" : null);
+  isFocus ? focus(g, mint, W, H) : overview(g, W, H);
 }
 
-function overview(g, W, H, top) {
-  // packed circles in the free area: right of the header on wide screens, under it on narrow ones
-  const hdr = document.querySelector("header").getBoundingClientRect();
-  const wide = W > 900;
-  const x0 = wide ? hdr.right + 20 : 10, y0 = wide ? 16 : top;
-  const w = W - x0 - 10, h = H - y0 - 10;
-  const nodes = D.list.filter(n => n.in_w >= 3).sort((a, b) => b.in_w - a.in_w).slice(0, 40);
-  // radii so bubbles cover ~38% of the free area, then a collision layout clamped to it
-  const k = Math.sqrt(.38 * w * h / (Math.PI * d3.sum(nodes, n => n.in_w)));
-  const leaves = nodes.map((n, i) => ({ ...n, label: null, r: Math.max(13, k * Math.sqrt(n.in_w)),
-    x: x0 + w / 2 + Math.cos(i * 2.4) * i * 9, y: y0 + h / 2 + Math.sin(i * 2.4) * i * 7 }));
-  const sim = d3.forceSimulation(leaves).stop()
-    .force("x", d3.forceX(x0 + w / 2).strength(.03)).force("y", d3.forceY(y0 + h / 2).strength(.05))
-    .force("c", d3.forceCollide(d => d.r + 20).iterations(3));
-  for (let i = 0; i < 400; i++) {
-    sim.tick();
-    leaves.forEach(d => { d.x = Math.max(x0 + d.r, Math.min(x0 + w - d.r, d.x)); d.y = Math.max(y0 + d.r, Math.min(y0 + h - d.r - 30, d.y)); });
+function pick(W) {
+  const L = D.list, cap = n => Math.round(n * (W < 600 ? .45 : W < 900 ? .7 : 1));
+  if (lens === "rising") return { nodes: L.filter(n => n.in_w >= 6 && n.delta > 0).sort((a, b) => b.delta - a.delta).slice(0, cap(36)), size: n => n.delta,
+    empty: D === DAYS[0] ? "Rising needs the day before: pick a later day." : "No coin gained share today." };
+  if (lens === "new") return { nodes: L.filter(n => n.isNew && n.in_w >= 3).sort((a, b) => b.in_w - a.in_w).slice(0, cap(40)), size: n => n.in_w,
+    empty: "No coins launched that day with 3 or more buyers (or this day has no launch times)." };
+  if (lens === "copy") return { nodes: [...D.fam.values()].sort((a, b) => d3.sum(b, n => n.in_w) - d3.sum(a, n => n.in_w)).slice(0, cap(12))
+      .flatMap(v => v.slice().sort((a, b) => b.in_w - a.in_w).slice(0, W < 600 ? 4 : 6)), size: n => n.in_w, group: true,
+    empty: "No copycat names this day." };
+  if (lens === "fleets") return { nodes: L.filter(n => n.rush).sort((a, b) => b.rush.w - a.rush.w).slice(0, cap(40)), size: n => n.rush.w, empty: "No one-hour fleets this day." };
+  return { nodes: L.filter(n => n.in_w >= 3).sort((a, b) => b.in_w - a.in_w).slice(0, cap(50)), size: n => n.in_w, empty: "Nothing to show." };
+}
+
+function overview(g, W, H) {
+  const { nodes, size, empty, group } = pick(W);
+  const x0 = 12, y0 = 8, w = W - 24, h = H - 92;
+  if (!nodes.length) { g.append("text").attr("class", "empty").attr("x", W / 2).attr("y", H / 2.4).attr("text-anchor", "middle").text(empty); return; }
+  // area is true to the number; bubbles together cover ~36% of the sea
+  const k = Math.sqrt(.36 * w * h / (Math.PI * d3.sum(nodes, size)));
+  const leaves = nodes.map((n, i) => {
+    const p = pos.get(n.mint);
+    return { ...n, label: null, r: Math.max(W < 600 ? 10 : 12, k * Math.sqrt(size(n))),
+      x: p ? p.x : x0 + w / 2 + Math.cos(i * 2.4) * i * 10, y: p ? p.y : y0 + h / 2 + Math.sin(i * 2.4) * i * 7 };
+  });
+  let fx = () => x0 + w / 2, fy = () => y0 + h / 2, fs = [.03, .05];
+  if (group) {  // each family gets its own spot on a loose grid, members pulled together
+    const keys = [...new Set(leaves.map(d => d.famKey))], cols = Math.ceil(Math.sqrt(keys.length * w / h)), rows = Math.ceil(keys.length / cols);
+    const home = new Map(keys.map((k, i) => [k, [x0 + (i % cols + .5) * w / cols, y0 + (Math.floor(i / cols) + .5) * (h - 28) / rows]]));
+    leaves.forEach(d => { const [hx, hy] = home.get(d.famKey); if (!pos.has(d.mint) || true) { d.x = hx + (Math.random() - .5) * 20; d.y = hy + (Math.random() - .5) * 20; } });
+    fx = d => home.get(d.famKey)[0]; fy = d => home.get(d.famKey)[1]; fs = [.25, .25];
   }
-  g.selectAll("g.node").data(leaves, d => d.mint).join("g")
-    .attr("transform", d => `translate(${d.x},${d.y})`).call(bubble, d => d.r);
-  d3.select(".key").remove();
-  d3.select("header").append("div").attr("class", "key").html(
-    `<span>Bubble size = wallets that bought it</span><span>Dashed ring = one of today's top ${D.tokens}</span>` +
-    `<span><svg width="14" height="14" viewBox="-7 -12 14 24" style="vertical-align:middle"><path class="bolt" d="M2,-11 L-6,2 L-1,2 L-3,11 L6,-2 L1,-2 Z"/></svg> most of them bought within one hour</span>`);
+  const sim = d3.forceSimulation(leaves).stop()
+    .force("x", d3.forceX(fx).strength(fs[0])).force("y", d3.forceY(fy).strength(fs[1]))
+    .force("c", d3.forceCollide(d => d.r + 20).iterations(3));
+  const clamp = d => { d.x = Math.max(x0 + d.r, Math.min(x0 + w - d.r, d.x)); d.y = Math.max(y0 + d.r, Math.min(y0 + h - d.r - 28, d.y)); };
+  for (let i = 0; i < (pos.size ? 160 : 400); i++) { sim.tick(); leaves.forEach(clamp); }
+  const sel = g.selectAll("g.node").data(leaves, d => d.mint).join("g").attr("transform", d => `translate(${d.x},${d.y})`).call(bubble, d => d.r);
+  leaves.forEach(d => { d.hx = d.x; d.hy = d.y; });
+  float(sel, leaves, [x0, y0, x0 + w, y0 + h - 28], () => { if (!group) leaves.forEach(d => pos.set(d.mint, { x: d.x, y: d.y })); }, group ? .08 : .02);
+  if (group) {  // name each family once, above its cluster
+    const fams = d3.group(leaves, d => d.famKey);
+    g.selectAll("text.famlabel").data([...fams]).join("text").attr("class", "colhead famlabel").attr("text-anchor", "middle")
+      .attr("x", ([, v]) => d3.mean(v, d => d.x)).attr("y", ([, v]) => d3.min(v, d => d.y - d.r) - 10)
+      .text(([k, v]) => `${v[0].famSize} coins named $${v[0].sym}`);
+  }
 }
 
-function focus(g, mint, W, H, top) {
-  d3.select(".key").remove();
+function focus(g, mint, W, H) {
   const c = D.by[mint];
   const ins = (D.into.get(mint) || []).filter(e => D.by[e.s]).sort((a, b) => b.w - a.w).slice(0, 10);
   const outs = (D.from.get(mint) || []).filter(e => D.by[e.d]).sort((a, b) => b.w - a.w).slice(0, 10);
-  const cx = W / 2, cy = top + (H - top) / 2 - 10, colL = W * .14, colR = W * .86;
+  const top = 50, bottom = H - 110, cx = W / 2, cy = (top + bottom) / 2, colL = W * .13, colR = W * .87;
   const maxE = d3.max([...ins, ...outs], e => e.w) || 1;
-  const er = d3.scaleSqrt().domain([0, maxE]).range([0, Math.min(40, (H - top) / 22)]);
+  const er = d3.scaleSqrt().domain([0, maxE]).range([0, Math.min(40, (bottom - top) / 12)]);
   const ew = d3.scaleLinear().domain([0, maxE]).range([1.5, 18]);
-  const place = (list, x) => list.map((e, i) => {
-    const step = Math.min(78, (H - top - 40) / Math.max(list.length, 1));
-    return { e, x, y: cy - (list.length - 1) * step / 2 + i * step };
+  // two staggered columns per side so labels get room; the bigger flows sit nearer the centre
+  const place = (list, x, dir) => list.map((e, i) => {
+    const rows = Math.ceil(list.length / 2), step = Math.min(110, (bottom - top) / Math.max(rows - 1, 1));
+    const row = Math.floor(i / 2), inner = i % 2 === 0;
+    return { e, x: x + (list.length > 4 ? (inner ? dir * 55 : -dir * 55) : 0), y: cy - (rows - 1) * step / 2 + row * step + (inner ? 0 : step / 2.2) };
   });
-  const L = place(ins, colL), Rr = place(outs, colR), centerR = Math.min(90, (H - top) / 5);
+  const L = place(ins, colL, 1), Rr = place(outs, colR, -1), centerR = Math.min(90, (bottom - top) / 4.5);
   const curve = (x1, y1, x2, y2) => `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`;
-  g.selectAll("path.in").data(L).join("path").attr("class", d => "link in" + (d.e.pile ? " pile" : ""))
-    .attr("stroke-width", d => ew(d.e.w)).attr("d", d => curve(d.x, d.y, cx - centerR, cy));
-  g.selectAll("path.out").data(Rr).join("path").attr("class", d => "link out" + (d.e.pile ? " pile" : ""))
-    .attr("stroke-width", d => ew(d.e.w)).attr("d", d => curve(cx + centerR, cy, d.x, d.y));
-  if (ins.length) g.append("text").attr("class", "colhead").attr("x", colL).attr("y", L[0].y - 50).attr("text-anchor", "middle").text("Sold this first");
-  if (outs.length) g.append("text").attr("class", "colhead").attr("x", colR).attr("y", Rr[0].y - 50).attr("text-anchor", "middle").text("Then bought");
-  const side = (list, key, cls) => g.selectAll("g." + cls).data(list.map(d => ({ ...D.by[d.e[key]], mint: d.e[key], _x: d.x, _y: d.y, label: `${d.e.w} wallets` })))
-    .join("g").attr("transform", d => `translate(${d._x},${d._y})`).call(bubble, d => Math.max(12, er(list.find(z => z.e[key] === d.mint).e.w)))
-    .classed(cls, true);
-  side(L, "s", "l"); side(Rr, "d", "r");
-  g.append("g").datum({ ...c, mint, label: `${c.in_w} wallets bought it` })
-    .attr("transform", `translate(${cx},${cy})`).call(bubble, () => centerR);
+  const center = { ...c, center: true, label: `${c.in_w} wallets bought it`, x: cx, y: cy, hx: cx, hy: cy, r: centerR };
+  const side = (list, key) => list.map(d => ({ ...D.by[d.e[key]], label: `${d.e.w} wallets`, x: d.x, y: d.y, hx: d.x, hy: d.y, r: Math.max(12, er(d.e.w)), e: d.e }));
+  const ln = side(L, "s"), rn = side(Rr, "d");
+  const links = [...ln.map(n => ({ a: n, b: center, cls: "in", e: n.e })), ...rn.map(n => ({ a: center, b: n, cls: "out", e: n.e }))];
+  const path = g.selectAll("path.link").data(links).join("path").attr("class", d => `link ${d.cls}` + (d.e.pile ? " pile" : "")).attr("stroke-width", d => ew(d.e.w));
+  const drawLinks = () => path.attr("d", d => d.cls === "in" ? curve(d.a.x, d.a.y, d.b.x - d.b.r, d.b.y) : curve(d.a.x + d.a.r, d.a.y, d.b.x, d.b.y));
+  if (ins.length) g.append("text").attr("class", "colhead").attr("x", colL).attr("y", 18).attr("text-anchor", "middle").text("Sold this first");
+  if (outs.length) g.append("text").attr("class", "colhead").attr("x", colR).attr("y", 18).attr("text-anchor", "middle").text("Then bought");
+  const all = [...ln, ...rn, center];
+  const sel = g.selectAll("g.node").data(all, d => d.mint + (d.center ? "x" : "")).join("g").attr("transform", d => `translate(${d.x},${d.y})`).call(bubble, d => d.r);
+  drawLinks();
+  float(sel, all, [10, 24, W - 10, H - 96], drawLinks, .25, 14, .015);
   if (!ins.length && !outs.length)
-    g.append("text").attr("class", "colhead").attr("x", cx).attr("y", cy + centerR + 60).attr("text-anchor", "middle")
-      .text("Its buyers came from many coins, none with 2 or more wallets.");
+    g.append("text").attr("class", "empty").attr("x", cx).attr("y", cy + centerR + 60).attr("text-anchor", "middle").text("Its buyers came from many coins, none with 2 or more wallets.");
 }
+
+function float(sel, nodes, [x0, y0, x1, y1], onTick, homePull = .02, pad = 18, drift = .03) {
+  // bubbles drift around their home spot, push each other apart, and can be dragged; a click without moving opens one
+  nodes.forEach((d, i) => { d.ph = i * 1.7; });
+  const t0 = performance.now();
+  const wander = () => { if (reduce) return; const t = (performance.now() - t0) / 1000;
+    for (const d of nodes) { d.vx += Math.sin(t * .6 + d.ph) * drift; d.vy += Math.cos(t * .5 + d.ph * 1.3) * drift; } };
+  const sim = live = d3.forceSimulation(nodes).alphaTarget(reduce ? 0 : .02).alphaDecay(.02).velocityDecay(.3)
+    .force("hx", d3.forceX(d => d.hx).strength(homePull)).force("hy", d3.forceY(d => d.hy).strength(homePull))
+    .force("c", d3.forceCollide(d => d.r + pad).strength(.7)).force("w", wander)
+    .on("tick", () => { for (const d of nodes) { d.x = Math.max(x0 + d.r, Math.min(x1 - d.r, d.x)); d.y = Math.max(y0 + d.r, Math.min(y1 - d.r, d.y)); }
+      sel.attr("transform", d => `translate(${d.x},${d.y})`); onTick(); });
+  sel.classed("drag", true)
+    .on("mouseenter.hold", (ev, d) => { if (!d.dragging) { d.fx = d.x; d.fy = d.y; } })
+    .on("mouseleave.hold", (ev, d) => { if (!d.dragging) { d.fx = null; d.fy = null; } })
+    .call(d3.drag().clickDistance(4)
+      .on("start", (ev, d) => { d.dragging = true; sim.alphaTarget(.25).restart(); d.fx = d.x; d.fy = d.y; d3.select(ev.sourceEvent.target.closest("g.node")).raise(); })
+      .on("drag", (ev, d) => { d.fx = d.x = ev.x; d.fy = d.y = ev.y; sel.filter(n => n === d).attr("transform", `translate(${d.x},${d.y})`); onTick(); })
+      .on("end", (ev, d) => { d.dragging = false; sim.alphaTarget(reduce ? 0 : .02); d.hx = d.fx; d.hy = d.fy; d.fx = null; d.fy = null;
+        sim.force("hx").x(n => n.hx); sim.force("hy").y(n => n.hy); }));
+}
+
+// ---------- panel ----------
+const hour = t => new Date(t * 1000).toUTCString().slice(5, 22) + " UTC";
+const age = h => h < 48 ? `${Math.round(h)}h` : `${Math.round(h / 24)}d`;
+function el(p, tag, cls, text) { const e = p.append(tag); if (cls) e.attr("class", cls); if (text !== undefined) e.text(text); return e; }
 
 function panel(mint) {
   const p = d3.select("#panel").html("");
-  if (!mint) {
-    p.append("h2").text("Today's flow");
-    p.append("p").attr("class", "full").text(`Sells from ${new Date(D.window[0] * 1000).toUTCString().slice(5, 22)} to ${new Date(D.window[1] * 1000).toUTCString().slice(5, 22)} UTC`);
-    p.append("p").text(`${fmt(D.sampled)} sellers sampled from ${fmt(D.pool)}. ${fmt(D.bots)} traded 300+ times in 24h and were set aside as bots.`);
-    p.append("p").text(`Of the ${fmt(D.humans)} left, ${fmt(D.buyers)} (${pct(D.buyers / D.humans)}) bought another coin within 24 hours.`);
-    const tops = D.list.slice().sort((a, b) => b.in_w - a.in_w).slice(0, 12);
-    p.append("h3").text("Bought most");
-    bars(p, tops.map(n => ({ mint: n.mint, w: n.in_w })), "in");
-    const piles = D.edges.filter(e => e.pile).sort((a, b) => b.pile.w - a.pile.w);
-    if (piles.length) {
-      p.append("h3").text("Same-hour moves");
-      piles.slice(0, 6).forEach(e => p.append("p").attr("class", "rushnote")
-        .text(`${e.pile.w} wallets sold ${sym(D.by[e.s])} and bought ${sym(D.by[e.d])} within one hour (${hour(e.pile.t)}).`));
-    }
-  } else {
-    const c = D.by[mint];
-    p.append("h2").text(sym(c));
-    p.append("p").attr("class", "full").text(c.name || mint);
-    if (c.in_w) p.append("p").text(`${c.in_w} of the ${fmt(D.buyers)} wallets that bought something (${pct(c.in_w / D.buyers)}) bought ${sym(c)}, spending ${usd(c.in_usd)}.`);
-    else p.append("p").text(`None of the followed wallets bought ${sym(c)}.`);
-    if (c.rush) p.append("p").attr("class", "rushnote").text(`${c.rush.w} of them bought within the same hour, starting ${hour(c.rush.t)}.`);
-    if (c.src && c.out_w) p.append("p").text(`It's one of today's top ${D.tokens}: ${c.out_w} of its sellers are in our sample.`);
-    const ins = (D.into.get(mint) || []).sort((a, b) => b.w - a.w);
-    const outs = (D.from.get(mint) || []).sort((a, b) => b.w - a.w);
-    if (ins.length) { p.append("h3").text("Its buyers had just sold"); bars(p, ins.slice(0, 10).map(e => ({ mint: e.s, w: e.w })), "in"); }
-    if (outs.length) { p.append("h3").text("Its sellers then bought"); bars(p, outs.slice(0, 10).map(e => ({ mint: e.d, w: e.w })), "out"); }
-    p.append("p").html("").append("a").attr("href", `https://www.geckoterminal.com/solana/tokens/${mint}`)
-      .attr("target", "_blank").attr("rel", "noopener").text("Open chart on GeckoTerminal");
+  if (!mint || !D.by[mint]) return overviewPanel(p);
+  const c = D.by[mint];
+  el(p, "h2", "", sym(c));
+  el(p, "p", "full", c.name || mint);
+  const facts = el(p, "div", "facts");
+  const fact = (v, k) => { const f = facts.append("div"); el(f, "b", "", v); el(f, "span", "", k); };
+  fact(fmt(c.in_w), "wallets bought"); fact(pct(c.share), "of all buyers"); fact(usd(c.in_usd), "they spent");
+  if (c.fdv) fact(usd(c.fdv), "market cap now"); if (c.liq) fact(usd(c.liq), "pool liquidity now"); if (c.age !== null) fact(age(c.age), "coin age");
+  verdicts(p, c);
+  const o = outcome(mint);
+  if (o) {
+    const v = el(p, "p");
+    v.append("span").text("Price while they bought: "); el(v, "b", o.during >= 0 ? "up" : "down", ret(o.during));
+    if (o.next !== null) { v.append("span").text(". The day after: "); el(v, "b", o.next >= 0 ? "up" : "down", ret(o.next)); }
+    v.append("span").text(".");
   }
-  p.append("div").attr("class", "foot").text("Counts are wallets, not people: one trader can use several wallets. Data: CoinGecko onchain API.");
+  if (DAYS.length > 1) history(p, mint);
+  if (c.src && c.out_w) el(p, "p", "", `It's one of the day's top ${D.tokens} coins being sold: ${c.out_w} of its sellers are in the sample.`);
+  const ins = (D.into.get(mint) || []).slice().sort((a, b) => b.w - a.w);
+  const outs = (D.from.get(mint) || []).slice().sort((a, b) => b.w - a.w);
+  if (ins.length) { el(p, "h3", "", "Its buyers had just sold"); bars(p, ins.slice(0, 10).map(e => ({ mint: e.s, w: e.w })), "in"); }
+  if (outs.length) { el(p, "h3", "", "Its sellers then bought"); bars(p, outs.slice(0, 10).map(e => ({ mint: e.d, w: e.w })), "out"); }
+  el(p, "p").append("a").attr("href", `https://www.geckoterminal.com/solana/tokens/${mint}`).attr("target", "_blank").attr("rel", "noopener").text("Open chart on GeckoTerminal");
+  el(p, "div", "foot", "Counts are wallets, not people: one trader can use several wallets. Not advice. Data: CoinGecko onchain API.");
+}
+
+function verdicts(p, c) {
+  const steady = STEADY.get(c.mint) || 0;
+  if (c.rush) {
+    const v = el(p, "div", "verdict rush");
+    el(v, "b", "", "Looks like one group");
+    const from = c.topSrc && c.topShare >= .5 ? ` ${c.topSrc.w} of the ${c.in_w} had just sold ${sym(D.by[c.topSrc.s] || { mint: c.topSrc.s })}.` : "";
+    v.append("span").text(`${c.rush.w} of its buyers bought within the same hour, from ${hour(c.rush.t)}.${from} A call, a bundle, or one trader's wallets: check holders before you read it as a crowd.`);
+  } else if (steady >= 3 && (c.age === null || c.age > 24 * 7)) {
+    const v = el(p, "div", "verdict"); el(v, "b", "", "A parking coin");
+    v.append("span").text(`In the top 20 on ${steady} of ${DAYS.length} days. Sellers keep parking money here after they cash out; it tells you where profits sit, not what's next.`);
+  } else if (c.nSrc >= 5 && c.topShare < .35) {
+    const v = el(p, "div", "verdict"); el(v, "b", "", "A broad crowd");
+    v.append("span").text(`Buyers came from ${c.nSrc}+ different coins and no single source is more than a third. That's attention spreading, not one group.`);
+  }
+  if (c.famSize) {
+    const fam = D.fam.get(c.famKey), v = el(p, "div", "verdict rush");
+    el(v, "b", "", `${c.famSize} coins are called $${c.sym} on this day's map`);
+    const liq = n => n.liq ? `${usd(n.liq)} liquidity` : `${n.in_w} wallets`;
+    v.append("span").text(c.famFirst ? `This one has the deepest market (${liq(c)}), so it's most likely the one people mean. The rest are thinner copies. `
+      : `The deepest market belongs to ${sym(fam[0])} (${liq(fam[0])}); this one has ${liq(c)}. Check the mint before you buy. `);
+    const others = fam.filter(n => n !== c).sort((a, b) => b.in_w - a.in_w);
+    const ul = v.append("ul").attr("class", "bars").style("margin-top", "8px").selectAll("li").data(others.slice(0, 6)).join("li").on("click", (ev, n) => go(n.mint));
+    ul.append("span").attr("class", "nm").text(n => sym(n) + (n.age !== null ? `, ${age(n.age)} old` : ""));
+    ul.append("span").attr("class", "n").text(n => `${n.in_w} wallets`);
+    if (others.length > 6) el(v, "span", "", `and ${others.length - 6} more.`);
+  }
+  if (c.isNew) { const v = el(p, "div", "verdict"); el(v, "b", "", "New coin"); v.append("span").text(`Launched ${age(c.age)} before the watch ended. Rotation into a fresh launch is the riskiest read on this map: most of these fade within days.`); }
+  if (c.delta !== null && Math.abs(c.delta) >= .01) {
+    const v = el(p, "p"); v.append("span").text("Share of buyers vs the day before: "); el(v, "b", c.delta > 0 ? "up" : "down", pts(c.delta));
+  }
+}
+
+function overviewPanel(p) {
+  el(p, "h2", "", D.id === "live" ? "Last 24 hours" : D.label);
+  el(p, "p", "full", `Sells ${hour(D.window[0])} to ${hour(D.window[1])}`);
+  const top = D.list.slice().sort((a, b) => b.in_w - a.in_w);
+  const riser = D.list.filter(n => n.in_w >= 6 && n.delta > 0).sort((a, b) => b.delta - a.delta)[0];
+  const pile = D.edges.filter(e => e.pile).sort((a, b) => b.pile.w - a.pile.w)[0];
+  const f = el(p, "p", "finding");
+  f.append("span").text(`Most of the money went to ${sym(top[0])} (${pct(top[0].share)} of buyers).`);
+  if (riser) f.append("span").text(` Biggest riser: ${sym(riser)}, ${pts(riser.delta)}.`);
+  if (pile) f.append("span").text(` Biggest one-hour move: ${pile.pile.w} wallets from ${sym(D.by[pile.s])} into ${sym(D.by[pile.d])}.`);
+  const how = el(p, "details"); el(how, "summary", "", "How to read this map");
+  el(how, "p", "", "Each bubble is a coin that sellers of the day's busiest memecoins bought next. Bigger means more wallets.");
+  el(how, "p", "", "Big and there every day: a parking coin, where cashed-out money rests. Useful context, rarely a trade.");
+  el(how, "p", "", "Rising: coins taking a bigger share of rotating money than the day before. That's where attention is moving.");
+  el(how, "p", "", "Lightning: most buyers arrived within one hour. Usually a call or one person's wallets, so treat it as a warning before a signal.");
+  el(how, "p", "", "Search for a coin you hold to see where its sellers went. On a past day, turn on “What happened next” to see how the crowd's picks did.");
+  el(p, "p", "", `${fmt(D.sampled)} sellers sampled from ${fmt(D.pool)}. ${fmt(D.bots)} traded 300+ times in a day and were set aside as bots. Of the ${fmt(D.humans)} left, ${fmt(D.buyers)} (${pct(D.buyers / D.humans)}) bought another coin within 24 hours.`);
+  if (hasNext(D)) nextSummary(p);
+  el(p, "h3", "", "Bought most"); bars(p, top.slice(0, 12).map(n => ({ mint: n.mint, w: n.in_w })), "in");
+  if (DAYS.length > 1) {
+    const steady = [...STEADY].filter(([, c]) => c >= 3).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (steady.length) {
+      el(p, "h3", "", `Kept pulling sellers (top 20 on 3+ of ${DAYS.length} days)`);
+      const any = m => D.by[m] || DAYS.map(d => d.by[m]).find(Boolean);
+      const li = p.append("ul").attr("class", "bars").selectAll("li").data(steady).join("li").on("click", (ev, [m]) => { if (D.by[m]) go(m); });
+      li.append("span").attr("class", "nm").text(([m]) => sym(any(m)));
+      li.append("span").attr("class", "n").text(([, c]) => `${c} of ${DAYS.length} days`);
+      li.append("span").attr("class", "bar").style("width", ([, c]) => 100 * c / DAYS.length + "%");
+    }
+  }
+  const piles = D.edges.filter(e => e.pile).sort((a, b) => b.pile.w - a.pile.w);
+  if (piles.length) { el(p, "h3", "", "Same-hour moves");
+    piles.slice(0, 6).forEach(e => el(p, "p", "rushnote", `${e.pile.w} wallets sold ${sym(D.by[e.s])} and bought ${sym(D.by[e.d])} within one hour (${hour(e.pile.t)}).`)); }
+  el(p, "div", "foot", "Counts are wallets, not people: one trader can use several wallets. Not advice. Data: CoinGecko onchain API.");
+}
+
+function nextSummary(p) {
+  const R = OUT.returns[D.id];
+  const top = D.list.filter(n => n.in_w >= 3).sort((a, b) => b.in_w - a.in_w);
+  const med = arr => { const v = arr.filter(x => x !== null && x !== undefined).sort(d3.ascending); return v.length ? { m: d3.median(v), n: v.length, up: v.filter(x => x > 0).length } : null; };
+  const a = med(top.slice(0, 10).map(n => R[n.mint] && R[n.mint].next)), b = med(top.slice(10).map(n => R[n.mint] && R[n.mint].next));
+  if (!a) return;
+  el(p, "h3", "", "Did the crowd's picks keep going?");
+  const q = el(p, "p");
+  q.append("span").text("The day after, the 10 most-bought coins moved a median "); el(q, "b", a.m >= 0 ? "up" : "down", ret(a.m));
+  q.append("span").text(` (${a.up} of ${a.n} up)`);
+  if (b) { q.append("span").text("; the other picks "); el(q, "b", b.m >= 0 ? "up" : "down", ret(b.m)); q.append("span").text(` (${b.up} of ${b.n} up)`); }
+  q.append("span").text(". One day is noise; the notes pool every day.");
+}
+
+function history(p, mint) {
+  const rows = DAYS.map((d, i) => ({ i, d, v: d.by[mint] ? d.by[mint].share : 0 }));
+  el(p, "h3", "", `Day by day: bought on ${rows.filter(r => r.v > 0).length} of ${DAYS.length} days`);
+  const W = 320, H = 74, bw = W / rows.length, max = d3.max(rows, r => r.v) || 1;
+  const s = p.append("svg").attr("class", "hist").attr("width", "100%").attr("viewBox", `0 0 ${W} ${H}`).attr("role", "img")
+    .attr("aria-label", rows.map(r => `${r.d.label} ${pct(r.v)}`).join(", "));
+  const g = s.selectAll("g").data(rows).join("g").attr("transform", r => `translate(${r.i * bw},0)`).style("cursor", "pointer").on("click", (ev, r) => setDay(r.i));
+  g.append("rect").attr("x", 3).attr("width", bw - 6).attr("y", r => 52 - Math.max(2, 46 * r.v / max)).attr("height", r => Math.max(2, 46 * r.v / max)).attr("rx", 2)
+    .attr("class", r => (r.v > 0 ? "on" : "") + (r.i === di ? " cur" : ""));
+  g.append("text").attr("x", bw / 2).attr("y", 66).attr("text-anchor", "middle").text(r => r.d.label.replace(/^[A-Za-z]+ /, ""));
+  g.append("title").text(r => `${r.d.label}: ${pct(r.v)} of buyers`);
 }
 
 function bars(p, rows, cls) {
   const max = d3.max(rows, r => r.w) || 1;
-  const li = p.append("ul").attr("class", "bars " + cls).selectAll("li").data(rows).join("li")
-    .on("click", (ev, d) => go(d.mint));
+  const li = p.append("ul").attr("class", "bars " + cls).selectAll("li").data(rows).join("li").on("click", (ev, d) => { if (D.by[d.mint]) go(d.mint); });
   li.append("span").attr("class", "nm").text(d => sym(D.by[d.mint] || { mint: d.mint }));
   li.append("span").attr("class", "n").text(d => `${d.w} wallets`);
   li.append("span").attr("class", "bar").style("width", d => (100 * d.w / max) + "%");
 }
-
-const hour = t => new Date(t * 1000).toUTCString().slice(5, 22) + " UTC";
+}
 </script>
 </body>
 </html>
