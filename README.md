@@ -177,6 +177,10 @@ The legend recomputes these medians from whatever days the site holds.
 
 ---
 
+## Swapping
+
+A coin's panel has a Jupiter swap box (Jupiter's own widget, run from your own wallet; we never hold funds or keys). Coins in the red tier (under a week old, 25+ wallets) open on selling the coin for SOL, because those fell hardest the next day; every other coin opens on buying it with SOL. Swaps made here carry a 0.5% referral fee to Rotation City, of which Jupiter keeps 20%. The fee is set in `JUP_REF` / `JUP_FEE` in `research/spike/bubbles/index.html`. Nothing on the map is advice.
+
 ## Privacy
 
 - Published files hold coins, pools and counts. **No wallet address is ever published.**

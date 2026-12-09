@@ -89,6 +89,8 @@ button,input{font:inherit;color:inherit}
 .days.playing button.day[aria-pressed="true"] .tick{position:relative;overflow:hidden}
 .days.playing button.day[aria-pressed="true"] .tick::after{content:"";position:absolute;inset:0;background:var(--rush);transform-origin:bottom;animation:fill 4.6s linear forwards}
 @keyframes fill{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.swapbox{min-height:440px;margin:4px 0 6px;border-radius:14px;overflow:hidden}
+.swapnote{font-size:13px;color:var(--mist);margin:0 0 8px}.swapnote.warn{color:var(--down)}
 .legend .lhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .legend .lmin{border:0;background:none;color:var(--mist);cursor:pointer;font-size:12px;padding:0 0 0 6px;white-space:nowrap}
 .legend .lmin:hover{color:var(--deep);text-decoration:underline}
@@ -1022,6 +1024,7 @@ function panel(mint) {
     if (o.next !== null) { v.append("span").text(". The day after: "); el(v, "b", o.next >= 0 ? "up" : "down", ret(o.next)); }
     v.append("span").text(".");
   }
+  swapBox(p, c);
   if (DAYS.length > 1) history(p, mint);
   if (c.src && c.out_w) el(p, "p", "", `It's one of the day's top ${D.tokens} coins being sold: ${c.out_w} of its sellers are in the sample.`);
   const ins = (D.into.get(mint) || []).slice().sort((a, b) => b.w - a.w);
@@ -1030,6 +1033,30 @@ function panel(mint) {
   if (outs.length) { el(p, "h3", "", "Its sellers then bought"); bars(p, outs.slice(0, 10).map(e => ({ mint: e.d, w: e.w })), "out"); }
   el(p, "p").append("a").attr("href", `https://www.geckoterminal.com/solana/tokens/${mint}`).attr("target", "_blank").attr("rel", "noopener").text("Open chart on GeckoTerminal");
   foot(p);
+}
+
+// ---------- swap: Jupiter's widget, with a referral fee. Red coins start on selling, the rest on buying ----------
+const JUP_REF = "F9BWnJyfKrFuMLRwe7SU5tfZgu2U7FXDipebHXoSMFgK", JUP_FEE = 50, SOL = "So11111111111111111111111111111111111111112";
+let jupLoad = null;
+const loadJup = () => jupLoad || (jupLoad = new Promise((ok, no) => {
+  const sc = document.createElement("script"); sc.src = "https://plugin.jup.ag/plugin-v1.js"; sc.async = true;
+  sc.onload = ok; sc.onerror = () => { jupLoad = null; no(); }; document.head.append(sc);
+}));
+function swapBox(p, c) {
+  if (!REMOTE_IMG) return;  // the claude.ai preview can't load the widget
+  const red = risk(c).k === "hot", hot = riskStats().get("hot");
+  el(p, "h3", "", red ? `Sell ${sym(c)}` : `Swap ${sym(c)}`);
+  if (red) el(p, "p", "swapnote warn", `Red means under a week old with 25+ wallets.${hot && hot.n >= 10 ? ` On past days these moved a median ${ret(hot.m)} the next day,` : ""} so this starts on selling.`);
+  if (playing) { el(p, "p", "swapnote", "Pause to swap."); return; }
+  const box = p.append("div").attr("id", "jupswap").attr("class", "swapbox");
+  el(p, "p", "swapnote", `Swaps run on Jupiter from your own wallet. Rotation City takes a ${JUP_FEE / 100}% fee on swaps made here. Not advice.`);
+  loadJup().then(() => {
+    if (!document.getElementById("jupswap") || !window.Jupiter) return;  // the panel moved on
+    window.Jupiter.init({
+      displayMode: "integrated", integratedTargetId: "jupswap",
+      formProps: { initialInputMint: red ? c.mint : SOL, initialOutputMint: red ? SOL : c.mint, referralAccount: JUP_REF, referralFee: JUP_FEE },
+    });
+  }).catch(() => { box.text("The swap could not load. "); box.append("a").attr("href", `https://jup.ag/swap/SOL-${c.mint}`).attr("target", "_blank").attr("rel", "noopener").text("Open it on Jupiter"); });
 }
 
 function verdicts(p, c) {
