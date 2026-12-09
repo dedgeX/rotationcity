@@ -1,6 +1,6 @@
 """Spike (throwaway): assemble the bubble prototype + data into one folder for publishing.
 
-usage: python3 -I build_site.py <data_dir> <out_dir>
+usage: python3 -I build_site.py <data_dir> <out_dir> [max_days]
   data_dir holds bubbles.json (live) and day_YYYY-MM-DD.json files, optional outcomes.json and img/.
 Only aggregate numbers go out: the day files never contain wallet addresses.
 """
@@ -18,16 +18,16 @@ def slim(d):
 
 
 def main():
-    src, out = sys.argv[1], sys.argv[2]
+    src, out = sys.argv[1], sys.argv[2]; cap = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     here = os.path.dirname(os.path.abspath(__file__))
     os.makedirs(os.path.join(out, "days"), exist_ok=True)
     shutil.copy(os.path.join(here, "bubbles", "index.html"), os.path.join(out, "index.html"))
     metas = []
-    for f in sorted(os.listdir(src)):
-        if f.startswith("day_") and f.endswith(".json"):
-            day = f[4:14]
-            json.dump(slim(json.load(open(os.path.join(src, f)))), open(os.path.join(out, "days", f), "w"), separators=(",", ":"))
-            metas.append({"id": day, "label": time.strftime("%b %-d", time.strptime(day, "%Y-%m-%d")), "file": "days/" + f})
+    files = sorted(f for f in os.listdir(src) if f.startswith("day_") and f.endswith(".json"))
+    for f in files[-cap:] if cap else files:
+        day = f[4:14]
+        json.dump(slim(json.load(open(os.path.join(src, f)))), open(os.path.join(out, "days", f), "w"), separators=(",", ":"))
+        metas.append({"id": day, "label": time.strftime("%b %-d", time.strptime(day, "%Y-%m-%d")), "file": "days/" + f})
     if os.path.exists(os.path.join(src, "bubbles.json")):
         live = json.load(open(os.path.join(src, "bubbles.json")))
         json.dump(slim(live), open(os.path.join(out, "days", "live.json"), "w"), separators=(",", ":"))

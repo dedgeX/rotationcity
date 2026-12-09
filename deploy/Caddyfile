@@ -1,5 +1,5 @@
 {$DOMAIN} {
-	root * /srv
+	root * /www/current
 	encode zstd gzip
 	file_server
 	header {

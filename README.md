@@ -205,28 +205,47 @@ python3 -I spike/images.py  data/bubbles/d3k/img data/bubbles/d3k/day_*.json dat
 python3 -I spike/build_site.py data/bubbles/d3k /tmp/site                # static site
 ```
 
-A 3,000-wallet day costs about 4,000 API calls. `spike/collect_loop.sh` runs collection
-unattended: it saves candidates every 3 hours, collects each UTC day once its sells have had 24 hours
-to be followed, re-tags snipers, and stops when the key runs low.
+A 3,000-wallet day costs about 4,000 API calls.
 
 To preview, serve the built folder: `python3 -m http.server -d /tmp/site 8000`.
 
+## The continuous fetch
+
+On the server a worker container runs [`research/spike/pipeline.sh`](research/spike/pipeline.sh)
+in a loop (every 15 minutes):
+
+- every 3 hours it saves the memecoins that are live, so later days are ranked from coins that were
+  trading then, not only from today's survivors;
+- it collects each UTC day once its sells have had 24 hours to be followed (after 01:00 UTC two days
+  later), then refreshes the launch-sniper tags; a failed day is retried on the next cycles;
+- every 12 hours it refreshes the last 24 hours view;
+- once a day it fetches next-day prices for the four most recent days (older days are final);
+- when anything changed it rebuilds the site into a new folder and switches a symlink, so visitors
+  never see a half-written build.
+
+About 14,000 API calls a day. Collection stops when the key has fewer than 40,000 calls left or after
+`COLLECT_UNTIL`; the site stays up with the data it has.
+
 ## Deploying
 
-One VPS, one Docker Compose file ([`deploy/`](deploy/)): Caddy serves the static site with automatic
-HTTPS for `$DOMAIN`. Only the proxy publishes ports.
+One VPS, one Docker Compose file ([`deploy/compose.yml`](deploy/compose.yml)): Caddy serves the
+current build with automatic HTTPS for `$DOMAIN`, and the worker keeps it fresh. Only the proxy
+publishes ports.
 
 ```bash
-# on the server, once: ~/rotationcity/.env with DOMAIN=your.domain
-deploy/publish_static.sh /tmp/site [ssh-host]   # copies compose, Caddyfile and the site, then starts Caddy
+# on the server, once: ~/rotationcity/.env with DOMAIN=your.domain and CG_PRO_API_KEY=...
+deploy/deploy.sh [ssh-host]     # pulls main into ~/rotationcity/app and (re)starts proxy + worker
 ```
+
+Data lives in `~/rotationcity/data` (day files, candidates, `pipeline.log`), builds in
+`~/rotationcity/www`.
 
 ## Layout
 
 ```
-research/spike/    the pipeline: collector, tags, outcomes, site build, the map (bubbles/index.html)
+research/spike/    the pipeline: collector, tags, outcomes, site build, the worker loop, the map (bubbles/index.html)
 research/probe/    early experiments that shaped the model
-deploy/            Docker Compose + Caddy for the VPS, and the publish script
+deploy/            Docker Compose (Caddy + worker) for the VPS, and the deploy script
 ```
 
 ---

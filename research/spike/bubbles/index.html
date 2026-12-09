@@ -462,7 +462,8 @@ function riskKey(L) {
 
 const cur = () => trail[trail.length - 1] || null;
 const sym = n => "$" + (n.sym || n.mint.slice(0, 4)).slice(0, 14) + (D && D.dup.has(n.sym) ? " " + n.mint.slice(0, 4) : "");
-const img = n => IMG[n.mint] || (n.img && location.hostname === "127.0.0.1" ? n.img : "");
+const REMOTE_IMG = /(^|\.)rotationcity\.fun$|^127\.0\.0\.1$|^localhost$/.test(location.hostname);
+const img = n => IMG[n.mint] || (n.img && REMOTE_IMG ? n.img : "");
 const outcome = m => (OUT.returns && OUT.returns[D.id] && OUT.returns[D.id][m]) || null;
 const hasNext = d => !!(OUT.returns && OUT.returns[d.id] && Object.values(OUT.returns[d.id]).some(r => r.next !== null));
 

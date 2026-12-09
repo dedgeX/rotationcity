@@ -1,4 +1,6 @@
-# Rotation City on one VPS. Only the proxy publishes ports (Docker-published ports bypass ufw).
+# Rotation City on one VPS. Run from ~/rotationcity (the repo is checked out in ./app):
+#   docker compose --project-directory ~/rotationcity -f ~/rotationcity/app/deploy/compose.yml up -d
+# Only the proxy publishes ports (Docker-published ports bypass ufw).
 services:
   proxy:
     image: caddy:2.10
@@ -7,10 +9,28 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./site:/srv:ro
+      - ./app/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./www:/www:ro
       - caddy_data:/data
       - caddy_config:/config
+  worker:
+    # the continuous fetch: collects each day, refreshes the last 24 hours, rebuilds the site into ./www
+    image: python:3.12-slim
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      CG_PRO_API_KEY: ${CG_PRO_API_KEY:?set CG_PRO_API_KEY in .env}
+      CODE: /app/research/spike
+      DATA: /data
+      WWW: /www
+      HOME: /tmp
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+      - ./www:/www
+    command: ["bash", "/app/research/spike/pipeline.sh"]
+    logging:
+      options: { max-size: "10m", max-file: "3" }
 volumes:
   caddy_data: {}
   caddy_config: {}
