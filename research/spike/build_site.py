@@ -6,7 +6,8 @@ Only aggregate numbers go out: the day files never contain wallet addresses.
 """
 import json, os, shutil, sys, time
 
-KEEP = ("sym", "name", "img", "fdv", "in_w", "in_usd", "out_w", "src", "rush", "created", "liq", "pool")
+KEEP = ("sym", "name", "img", "fdv", "in_w", "in_usd", "out_w", "src", "rush", "created", "liq", "pool",
+        "in_wc", "in_usd_c", "out_wc", "launch_w", "fleet")
 
 
 def slim(d):
@@ -37,8 +38,20 @@ def main():
         if os.path.exists(os.path.join(src, extra)):
             o = json.load(open(os.path.join(src, extra)))
             json.dump({"returns": o["returns"]}, open(os.path.join(out, extra), "w"), separators=(",", ":"))
+    # pictures: only coins that made it into the slim files, re-chunked at 120 per file (data: URI review limit)
+    shown = set()
+    for m in metas: shown |= set(json.load(open(os.path.join(out, m["file"])))["nodes"])
     if os.path.isdir(os.path.join(src, "img")):
-        shutil.copytree(os.path.join(src, "img"), os.path.join(out, "img"), dirs_exist_ok=True)
+        pics = {}
+        for f in json.load(open(os.path.join(src, "img", "img_index.json"))):
+            pics.update({k: v for k, v in json.load(open(os.path.join(src, "img", f))).items() if k in shown})
+        os.makedirs(os.path.join(out, "img"), exist_ok=True)
+        keys, index = sorted(pics), {}
+        for i in range(0, len(keys), 120):
+            name = f"img_{i // 120}.json"
+            json.dump({k: pics[k] for k in keys[i:i + 120]}, open(os.path.join(out, "img", name), "w"), separators=(",", ":"))
+            index[name] = len(keys[i:i + 120])
+        json.dump(index, open(os.path.join(out, "img", "img_index.json"), "w"))
     size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(out) for f in fs)
     print(f"built {out}: {len(metas)} days, {size / 1e6:.1f} MB")
 

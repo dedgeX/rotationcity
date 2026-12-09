@@ -68,8 +68,11 @@ def main():
         for m, n in d["nodes"].items():
             c = close.get(m) or {}
             c0, c1, c2 = c.get(D), c.get(D + 86400), c.get(D + 2 * 86400)
-            if not c0 or not c1: continue
-            row[m] = {"during": c1 / c0 - 1, "next": (c2 / c1 - 1) if c2 else None}
+            if not c1: continue
+            # coins born after day D have no close on D: "during" is unknown, "next" still counts.
+            # The D+2 candle must be complete (closed before now), or "next" is a partial day.
+            done = D + 3 * 86400 <= time.time()
+            row[m] = {"during": (c1 / c0 - 1) if c0 else None, "next": (c2 / c1 - 1) if c2 and done else None}
         res[d["day"]] = row
         print(d["day"], "coins with prices:", len(row), "with next-day:", sum(1 for r in row.values() if r["next"] is not None))
     json.dump({"pools": want, "returns": res}, open(out, "w"))

@@ -92,6 +92,8 @@ aside h3{margin:22px 0 8px;font-size:15px;font-weight:700}
 .bars li:hover .nm{text-decoration:underline}
 .bars .bar{grid-column:1/-1;height:5px;border-radius:3px;background:var(--inflow);opacity:.75}
 .bars.out .bar{background:var(--outflow)}
+.crowd li{cursor:default}.crowd li:hover .nm{text-decoration:none}.crowd .bar{background:var(--down);opacity:.85}.crowd .bar.pos{background:var(--up)}
+.crowd .n b{font-variant-numeric:tabular-nums}
 .bars .n{color:var(--mist);white-space:nowrap}
 .up{color:var(--up)}.down{color:var(--down)}
 aside a{color:var(--inflow)}
@@ -139,7 +141,7 @@ details p{margin:8px 0 0}
           <input id="search" list="coins" placeholder="Find a coin: symbol or mint" aria-label="Find a coin" autocomplete="off">
           <datalist id="coins"></datalist>
         </form>
-        <button class="chip" id="orgBtn" type="button" aria-pressed="false" title="Hide wallets that bought a coin in its first hour together with 7+ others: launch snipers and bundles">Organic only</button>
+        <button class="chip" id="orgBtn" type="button" aria-pressed="false" title="Hide wallets that bought a coin in its first 10 minutes together with 7+ others from the sample: launch snipers and bundles">Hide launch snipers</button>
         <button class="chip" id="nextBtn" type="button" aria-pressed="false" title="Colour each coin by its price move the day after the map would have been published">What happened next</button>
       </div>
       <nav class="trail" id="trail" aria-label="Path"></nav>
@@ -222,17 +224,21 @@ function prep(day, meta, prev) {
   document.getElementById("loading").remove();
   drawLenses(); drawDays(); setDay(DAYS.length - 1);
   const idx = await getJSON("img/img_index.json");  // pictures arrive after the first paint
-  if (idx) { for (const f of Object.keys(idx)) Object.assign(IMG, (await getJSON("img/" + f)) || {}); render(cur(), true); }
+  if (idx) {  // all chunks in parallel; redraw every few chunks so pictures fill in as they land
+    let done = 0;
+    await Promise.all(Object.keys(idx).map(f => getJSON("img/" + f).then(c => { Object.assign(IMG, c || {}); if (++done % 8 === 0) render(cur(), true); })));
+    render(cur(), true);
+  }
   addEventListener("resize", () => render(cur(), true));
   addEventListener("keydown", ev => {
-    if (ev.target.closest("input")) return;
+    if (ev.target.closest && ev.target.closest("input")) return;
     if (ev.key === "ArrowLeft" && di > 0) setDay(di - 1);
     if (ev.key === "ArrowRight" && di < DAYS.length - 1) setDay(di + 1);
     if (ev.key === "Escape") go(null);
   });
 })();
 
-// organic view: the same day with launch-fleet wallets taken out (days collected before tagging stay as they are)
+// sniper-free view: the same day with launch-sniper wallets taken out (days collected before tagging stay as they are)
 const canOrganic = d => d.buyers_c !== undefined;
 function view(d) {
   if (!organic || !canOrganic(d)) return { ...d };
@@ -244,6 +250,32 @@ function build() {
   DAYS = [];
   for (const r of RAW) DAYS.push(prep(view(r.data), r.meta, DAYS[DAYS.length - 1]));
   STEADY = d3.rollup(DAYS.flatMap(d => [...d.rank].filter(([, r]) => r <= 20).map(([m]) => m)), v => v.length, m => m);
+}
+
+// pooled over every past day: next-day move of coins under a week old, by how many sampled wallets bought them
+const BUCKETS = [[2, 4, "2 to 4 wallets"], [5, 9, "5 to 9"], [10, 24, "10 to 24"], [25, 1e9, "25 or more"]];
+function crowdStats() {
+  const v = BUCKETS.map(() => []);
+  for (const d of DAYS) {
+    const R = OUT.returns && OUT.returns[d.id]; if (!R) continue;
+    for (const n of d.list) {
+      const r = R[n.mint] && R[n.mint].next;
+      if (r === null || r === undefined || n.age === null || n.age >= 168) continue;
+      const i = BUCKETS.findIndex(([lo, hi]) => n.in_w >= lo && n.in_w <= hi); if (i >= 0) v[i].push(r);
+    }
+  }
+  return BUCKETS.map(([lo, hi, label], i) => ({ lo, label, n: v[i].length, m: v[i].length ? d3.median(v[i]) : null, up: v[i].filter(x => x > 0).length }));
+}
+function crowdBlock(p, hi) {
+  const st = crowdStats().filter(b => b.n >= 10); if (!st.length) return;
+  const days = DAYS.filter(d => hasNext(d)).length;
+  el(p, "h3", "", "The bigger a young bubble, the worse the next day");
+  el(p, "p", "full", `Coins under a week old, pooled over ${days} past days: median move the day after the crowd bought.`);
+  const max = d3.max(st, b => Math.abs(b.m)) || 1;
+  const li = p.append("ul").attr("class", "bars crowd").selectAll("li").data(st).join("li");
+  li.append("span").attr("class", "nm").html(b => b.lo === hi ? `<b>${b.label}</b> (this coin)` : b.label);
+  li.append("span").attr("class", "n").html(b => `<b class="${b.m >= 0 ? "up" : "down"}">${ret(b.m)}</b>, ${b.up} of ${b.n} up`);
+  li.append("span").attr("class", d => "bar" + (d.m >= 0 ? " pos" : "")).style("width", b => 100 * Math.abs(b.m) / max + "%");
 }
 
 const cur = () => trail[trail.length - 1] || null;
@@ -258,7 +290,7 @@ function setDay(i) {
   document.getElementById("lede").textContent =
     `${where} we followed ${fmt(D.followed)} wallets that sold one of the day's top ${D.tokens} memecoins and watched what they bought in the next 24 hours. ` +
     `${fmt(D.buyers)} bought something, ${fmt(D.distinct_dests)} different coins in all.` +
-    (organic && canOrganic(D) ? ` Showing the organic crowd: ${fmt(D.fleet_wallets)} launch-fleet wallets removed.` : organic ? " This day was collected before fleets were tagged, so it shows everyone." : "");
+    (organic && canOrganic(D) ? ` Launch snipers hidden: ${fmt(D.fleet_wallets)} wallets that bought new coins in a pack within minutes of launch.` : organic ? " This day was collected before snipers were tagged, so it shows everyone." : "");
   trail = trail.filter(m => D.by[m]);
   d3.selectAll("#days button.day").attr("aria-pressed", (d, j) => j === i);
   const nb = document.getElementById("nextBtn"); nb.disabled = !hasNext(D);
@@ -535,7 +567,8 @@ function verdicts(p, c) {
     const v = el(p, "div", "verdict rush");
     el(v, "b", "", "Looks like one group");
     const from = c.topSrc && c.topShare >= .5 ? ` ${c.topSrc.w} of the ${c.in_w} had just sold ${sym(D.by[c.topSrc.s] || { mint: c.topSrc.s })}.` : "";
-    v.append("span").text(`${c.rush.w} of its buyers bought within the same hour, from ${hour(c.rush.t)}.${from} A call, a bundle, or one trader's wallets: check holders before you read it as a crowd.`);
+    const pack = c.fleet && c.launch_w ? ` ${c.launch_w} of them bought within 10 minutes of launch.` : "";
+    v.append("span").text(`${c.rush.w} of its buyers bought within the same hour, from ${hour(c.rush.t)}.${pack}${from} A call, a bundle, or one trader's wallets: check holders before you read it as a crowd.`);
   } else if (steady >= 3 && (c.age === null || c.age > 24 * 7)) {
     const v = el(p, "div", "verdict"); el(v, "b", "", "A parking coin");
     v.append("span").text(`In the top 20 on ${steady} of ${DAYS.length} days. Sellers keep parking money here after they cash out; it tells you where profits sit, not what's next.`);
@@ -555,6 +588,11 @@ function verdicts(p, c) {
     ul.append("span").attr("class", "n").text(n => `${n.in_w} wallets`);
     if (others.length > 6) el(v, "span", "", `and ${others.length - 6} more.`);
   }
+  if (c.age !== null && c.age < 168 && c.in_w >= 10) {
+    const b = crowdStats().find(b => c.in_w >= b.lo && b.n >= 10 && c.in_w <= (BUCKETS.find(x => x[0] === b.lo) || [0, 0])[1]);
+    if (b) { const v = el(p, "div", "verdict rush"); el(v, "b", "", "Crowded young coin");
+      v.append("span").text(`On past days, coins under a week old with ${b.label.replace(/ wallets$/, "")} of these wallets moved a median ${ret(b.m)} the next day (${b.up} of ${b.n} went up). The crowd arriving is usually the late part of the move.`); }
+  }
   if (c.isNew) { const v = el(p, "div", "verdict"); el(v, "b", "", "New coin"); v.append("span").text(`Launched ${age(c.age)} before the watch ended. Rotation into a fresh launch is the riskiest read on this map: most of these fade within days.`); }
   if (c.delta !== null && Math.abs(c.delta) >= .01) {
     const v = el(p, "p"); v.append("span").text("Share of buyers vs the day before: "); el(v, "b", c.delta > 0 ? "up" : "down", pts(c.delta));
@@ -571,8 +609,10 @@ function overviewPanel(p) {
   f.append("span").text(`Most of the money went to ${sym(top[0])} (${pct(top[0].share)} of buyers).`);
   if (riser) f.append("span").text(` Biggest riser: ${sym(riser)}, ${pts(riser.delta)}.`);
   if (pile) f.append("span").text(` Biggest one-hour move: ${pile.pile.w} wallets from ${sym(D.by[pile.s])} into ${sym(D.by[pile.d])}.`);
+  crowdBlock(p);
   const how = el(p, "details"); el(how, "summary", "", "How to read this map");
   el(how, "p", "", "Each bubble is a coin that sellers of the day's busiest memecoins bought next. Bigger means more wallets.");
+  el(how, "p", "", "A big bubble on a coin that is days old is usually late, not early: in past days those fell hardest the next day. Read it as where rotating money ends up holding the bag, and as a list of what to avoid chasing.");
   el(how, "p", "", "Big and there every day: a parking coin, where cashed-out money rests. Useful context, rarely a trade.");
   el(how, "p", "", "Rising: coins taking a bigger share of rotating money than the day before. That's where attention is moving.");
   el(how, "p", "", "Lightning: most buyers arrived within one hour. Usually a call or one person's wallets, so treat it as a warning before a signal.");
@@ -594,6 +634,7 @@ function overviewPanel(p) {
   const piles = D.edges.filter(e => e.pile).sort((a, b) => b.pile.w - a.pile.w);
   if (piles.length) { el(p, "h3", "", "Same-hour moves");
     piles.slice(0, 6).forEach(e => el(p, "p", "rushnote", `${e.pile.w} wallets sold ${sym(D.by[e.s])} and bought ${sym(D.by[e.d])} within one hour (${hour(e.pile.t)}).`)); }
+  const notes = el(p, "p", "full"); notes.append("a").attr("href", "https://claude.ai/artifact/LopoZT3Uy6qGoCpAg4E3ou").text("Read the lab notes: method, every experiment, the next-day test");
   el(p, "div", "foot", "Counts are wallets, not people: one trader can use several wallets. Not advice. Data: CoinGecko onchain API.");
 }
 
