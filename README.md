@@ -137,22 +137,22 @@ next = close(D+2) / close(D+1) − 1     (daily USD close of the coin's top pool
 
 `next` is left empty until the D+2 candle has closed, so a partial day is never counted.
 
-Pooled over the five days with a complete next day (Dec 2–6, 2026), for coins **under a week old**:
+Pooled over the twelve days with a complete next day (Nov 25 – Dec 6, 2026), for coins **under a week old**:
 
 | Wallets that rotated in | Median next-day move | Coins up |
 |---|---|---|
-| 2 to 4 | −4% | 314 of 1,054 |
-| 5 to 9 | −5% | 310 of 945 |
-| 10 to 24 | −7% | 168 of 572 |
-| 25 or more | **−22%** | 58 of 253 |
+| 2 to 4 | −4% | 590 of 2,125 |
+| 5 to 9 | −5% | 542 of 1,938 |
+| 10 to 24 | −9% | 313 of 1,199 |
+| 25 or more | **−24%** | 116 of 545 |
 
 The bigger the crowd that rotated into a young coin, the worse its next day. That is why the map
 reads as **where bags end up**, not as a buy list. It is also where the colours come from:
 
 | Colour | Tier | Median next-day move |
 |---|---|---|
-| Red | Under a week old, 25+ wallets | −22% |
-| Orange | Under a week old, 10–24 wallets | −7% |
+| Red | Under a week old, 25+ wallets | −24% |
+| Orange | Under a week old, 10–24 wallets | −9% |
 | Yellow | Under a week old, under 10 wallets | −4% |
 | Blue | A week old or more | −2% |
 
@@ -164,10 +164,10 @@ The legend recomputes these medians from whatever days the site holds.
 
 - **A sample, not a census.** Up to 3,000 wallets a day out of 2,000–10,000 sellers of up to 80 coins.
   Small coins (2–4 wallets) are noisy one by one; read them in aggregate.
-- **Five days is a short backtest.** The numbers are pooled over those days, in one market regime.
+- **Twelve days is a short backtest.** The numbers are pooled over those days, in one market regime.
   More days are being collected; the medians on the site update as they land.
-- **Survivor bias in backfilled days.** Days collected after the fact rank candidates that were still
-  trading at collection time. Coins that died in between are under-represented. Days collected as
+- **Survivor bias in backfilled days.** Days up to Dec 7, 2026 were collected after the fact, ranking
+  candidates that were still trading at collection time. Coins that died in between are under-represented. Days collected as
   they happen, with the rolling candidate list, do not have this problem.
 - **Wallets ≠ people.** One trader with ten wallets looks like ten sellers. The fleet and sniper tags
   catch the obvious packs, not all of them.

@@ -52,6 +52,9 @@ def main():
             json.dump({k: pics[k] for k in keys[i:i + 120]}, open(os.path.join(out, "img", name), "w"), separators=(",", ":"))
             index[name] = len(keys[i:i + 120])
         json.dump(index, open(os.path.join(out, "img", "img_index.json"), "w"))
+    else:  # no bundled pictures: the page loads them from CoinGecko; an empty index saves it a 404
+        os.makedirs(os.path.join(out, "img"), exist_ok=True)
+        json.dump({}, open(os.path.join(out, "img", "img_index.json"), "w"))
     size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(out) for f in fs)
     print(f"built {out}: {len(metas)} days, {size / 1e6:.1f} MB")
 
