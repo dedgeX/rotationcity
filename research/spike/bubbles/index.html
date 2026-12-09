@@ -28,7 +28,7 @@
 }
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{background:var(--water);color:var(--deep);font:15px/1.5 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden;transition:background-color .3s,color .3s}
+body{background:var(--water);color:var(--deep);font:15px/1.5 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100vh}
 .stage{position:relative;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
 .top{padding:18px 24px 6px;display:grid;gap:10px;z-index:2}
@@ -77,10 +77,19 @@ button,input{font:inherit;color:inherit}
 .zoomctl button:hover{background:var(--chip)}
 .legend{position:absolute;right:16px;bottom:16px;z-index:3;background:var(--foam);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--mist);display:grid;gap:3px;max-width:240px}
 .legend b{color:var(--deep);font-weight:700}
+.app.nopanel{grid-template-columns:minmax(0,1fr) 0}.app.nopanel aside{display:none}
+.hidebtn{position:absolute;top:10px;right:10px;border:1px solid var(--line);background:var(--foam);color:var(--mist);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer;z-index:2}
+.hidebtn:hover{color:var(--deep);background:var(--chip)}
+#panelShow{position:absolute;right:66px;top:12px;z-index:3;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--foam);color:var(--deep);padding:0 14px;font-size:14px;font-weight:700;cursor:pointer;display:none}
+.app.nopanel #panelShow{display:block}
+.legend .lhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.legend .lmin{border:0;background:none;color:var(--mist);cursor:pointer;font-size:12px;padding:0 0 0 6px;white-space:nowrap}
+.legend .lmin:hover{color:var(--deep);text-decoration:underline}
+.legend.min > :not(.lhead){display:none}
 .legend details{background:none;padding:0;margin:0}.legend summary{font-weight:400;color:var(--mist)}.legend details div{margin-top:3px}
 .sw{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:6px;border:3px solid}
-aside{background:var(--foam);padding:24px 24px 40px;overflow-y:auto;border-left:1px solid var(--line);transition:background-color .3s}
-aside h2{margin:0;font:800 30px/1.05 Unbounded,sans-serif;word-break:break-word}
+aside{background:var(--foam);padding:24px 24px 40px;overflow-y:auto;border-left:1px solid var(--line);position:relative}
+aside h2{margin:0;padding-right:72px;font:800 30px/1.05 Unbounded,sans-serif;word-break:break-word}
 aside .full{color:var(--mist);margin:4px 0 14px}
 aside p{margin:0 0 12px}
 aside h3{margin:22px 0 8px;font-size:15px;font-weight:700}
@@ -217,6 +226,7 @@ details p{margin:8px 0 0}
       </div>
       <div class="days" id="days" role="group" aria-label="Day"></div>
       <div class="legend" id="legend"></div>
+      <button type="button" id="panelShow" aria-controls="panel" title="Show the details panel">Details</button>
     </div>
   </main>
   <aside id="panel" aria-live="polite"></aside>
@@ -245,6 +255,15 @@ function setTheme(t) {
 setTheme(store.get("bagmig-theme") || document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 themeBtn.onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; store.set("bagmig-theme", t); setTheme(t);
   if (D && mode === "city") render(cur(), true); };  // windows light up differently by night
+
+// ---------- details panel: hide to give the map the whole width ----------
+function setPanel(hidden, redraw = true) {
+  panelHidden = hidden; store.set("bagmig-panel", hidden ? "hidden" : "open");
+  document.querySelector(".app").classList.toggle("nopanel", hidden);
+  if (redraw && D) { sky(); render(cur(), true); }
+  (hidden ? document.getElementById("panelShow") : document.querySelector("#panel .hidebtn"))?.focus();
+}
+document.getElementById("panelShow").onclick = () => setPanel(false);
 
 // ---------- map style: galaxy or city ----------
 let mode = store.get("bagmig-view") === "galaxy" ? "galaxy" : "city", zT = d3.zoomIdentity, world = null, layer = null;
@@ -449,6 +468,7 @@ function setDay(i) {
   if (nb.disabled) { showNext = false; nb.setAttribute("aria-pressed", "false"); }
   d3.select("#coins").selectAll("option").data(D.list.filter(n => n.in_w >= 2 || n.src), n => n.mint).join("option")
     .attr("value", n => sym(n)).text(n => n.name || "");
+  document.querySelector(".app").classList.toggle("nopanel", panelHidden);
   drawTrail(); render(cur()); panel(cur()); legend();
 }
 
@@ -513,8 +533,13 @@ function drawTrail() {
     .attr("aria-current", (d, i) => i === items.length - 1).on("click", (ev, d) => go(d.k));
 }
 
+let legendMin = store.get("bagmig-legend") === "min", panelHidden = store.get("bagmig-panel") === "hidden";
 function legend() {
-  const L = d3.select("#legend").html("");
+  const L = d3.select("#legend").html("").classed("min", legendMin);
+  const head = L.append("div").attr("class", "lhead");
+  head.append("b").text("How to read it");
+  head.append("button").attr("type", "button").attr("class", "lmin").attr("aria-expanded", !legendMin)
+    .text(legendMin ? "Show" : "Hide").on("click", () => { legendMin = !legendMin; store.set("bagmig-legend", legendMin ? "min" : "open"); legend(); });
   if (mode === "city") {
     L.append("div").append("b").text("Height = " + LENSES.find(l => l.k === lens).tip.replace(/^Size = /, "").toLowerCase() + ". Width = dollars spent.");
     riskKey(L);
@@ -900,6 +925,8 @@ function el(p, tag, cls, text) { const e = p.append(tag); if (cls) e.attr("class
 
 function panel(mint) {
   const p = d3.select("#panel").html("");
+  p.append("button").attr("type", "button").attr("class", "hidebtn").attr("aria-controls", "panel")
+    .attr("title", "Hide this panel to give the map the whole width").text("Hide ›").on("click", () => setPanel(true));
   if (!mint || !D.by[mint]) return overviewPanel(p);
   const c = D.by[mint];
   el(p, "h2", "", sym(c));
