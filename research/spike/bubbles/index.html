@@ -566,6 +566,7 @@ function go(mint) {
   stop();
   if (mint === null) trail = [];
   else { const i = trail.indexOf(mint); trail = i >= 0 ? trail.slice(0, i + 1) : [...trail, mint]; }
+  morphNext = mode === "city";  // in the city, towers slide aside to let the selection's partners in
   drawTrail(); render(mint); panel(mint);
 }
 function drawTrail() {
@@ -687,7 +688,7 @@ function render(mint, instant) {
   g.transition().delay(t / 3).duration(t).style("opacity", 1);
   const isFocus = !!(mint && D.by[mint]);
   world = null; layer = g.attr("transform", zT);
-  const M = morphNext && mode === "city" && !isFocus && PREV.size && TM ? PREV : null; morphNext = false; PREV = new Map();
+  const M = morphNext && mode === "city" && PREV.size && TM ? PREV : null; morphNext = false; PREV = new Map();
   if (mode === "city" && city(g, W, H, isFocus ? mint : null, M)) { d3.select("#legend").style("display", null); return; }
   d3.select("#legend").style("display", isFocus ? "none" : null);
   isFocus ? focus(g, mint, W, H) : overview(g, W, H);
@@ -787,13 +788,21 @@ const DIST = [
 ];
 function city(g, W, H, mint, M = null) {
   const ease = d3.easeCubicInOut;
-  const { nodes: tops, rest, size, empty, group } = pick(W);
+  const { nodes: tops0, rest: rest0, size: size0, empty, group } = pick(W);
+  const size = n => { try { return +size0(n) || 0; } catch (e) { return 0; } };  // coins added for a selection may lack the lens's measure
+  // a selected coin always stands in the city: it and its biggest partners join the skyline as towers
+  let tops = tops0, rest = rest0;
+  if (mint) {
+    const big = (arr, k) => (arr || []).slice().sort((a, b) => b.w - a.w).slice(0, 8).map(e => e[k]);
+    const onTop = new Set(tops.map(n => n.mint));
+    const add = [...new Set([mint, ...big(D.into.get(mint), "s"), ...big(D.from.get(mint), "d")])].filter(m => D.by[m] && !onTop.has(m));
+    if (add.length) { const A = new Set(add); tops = [...tops, ...add.map(m => D.by[m])]; rest = rest.filter(n => !A.has(n.mint)); }
+  }
   const nodes = [...tops, ...rest.map(n => ({ ...n, suburb: true }))];
   if (!nodes.length) { g.append("text").attr("class", "empty").attr("x", W / 2).attr("y", H / 2.4).attr("text-anchor", "middle").text(empty); return true; }
-  if (mint && !tops.some(n => n.mint === mint)) return false;  // not on this skyline: fall back to the flow view
   // blocks: districts by age, or one block per copycat name
   let blocks = group
-    ? d3.groups(nodes, n => n.famKey).map(([k, v]) => ({ label: `$${v[0].sym}`, sub: `${v[0].famSize} coins share the name`, cls: "d-fam", nodes: v }))
+    ? d3.groups(nodes, n => n.famKey || n.mint).map(([k, v]) => ({ label: `$${v[0].sym}`, sub: v[0].famSize > 1 ? `${v[0].famSize} coins share the name` : "linked coin", cls: "d-fam", nodes: v }))
     : DIST.map(t => ({ label: t.label, sub: t.sub, cls: "d-" + t.k, nodes: [] }));
   if (!group) { nodes.forEach(n => blocks[DIST.findIndex(t => t.test(n.age))].nodes.push(n)); blocks = blocks.filter(b => b.nodes.length); }
   blocks.forEach(b => { b.nodes.sort((a, c) => (!!a.suburb - !!c.suburb) || size(c) - size(a)); b.side = Math.ceil(Math.sqrt(b.nodes.length)); });
@@ -814,9 +823,9 @@ function city(g, W, H, mint, M = null) {
   const ox = W / 2 - (GX - GY) * tw / 4, oy = maxH + 46;
   const P = (gx, gy) => [ox + (gx - gy) * tw / 2, oy + (gx + gy) * th / 2];
   // height is one-dimensional, so it is linear in wallets; width follows the dollars they spent
-  const maxS = d3.max(tops, size) || 1, maxU = d3.max(tops, n => n.in_usd) || 1;
-  const hOf = n => n.suburb ? 5 : 8 + (maxH - 8) * Math.max(0, size(n)) / maxS;
-  const wOf = n => n.suburb ? .5 : .34 + .56 * Math.sqrt((n.in_usd || 0) / maxU);
+  const maxS = d3.max(tops0, size) || d3.max(tops, size) || 1, maxU = d3.max(tops0, n => n.in_usd) || d3.max(tops, n => n.in_usd) || 1;
+  const hOf = n => n.suburb ? 5 : 8 + (maxH - 8) * Math.min(1, Math.max(0, size(n) || 0) / maxS);
+  const wOf = n => n.suburb ? .5 : .34 + .56 * Math.sqrt(Math.min(1, (n.in_usd || 0) / maxU));
   world = g.append("g").attr("class", "world");
   // ground, plots, district names
   const poly = pts => "M" + pts.map(p => p.join(",")).join("L") + "Z";
@@ -958,7 +967,7 @@ function city(g, W, H, mint, M = null) {
     world.select(".bld.sel").raise();
   }
   world.select("g.labels").raise();
-  if (!mint) for (const n of list) PREV.set(n.mint, { x: n.x, y: n.y, h: n.h, hh: hhO(n), s: n.s, suburb: !!n.suburb, lx: n.lx, ly: n.ly });
+  for (const n of list) PREV.set(n.mint, { x: n.x, y: n.y, h: n.h, hh: hhO(n), s: n.s, suburb: !!n.suburb, lx: n.lx, ly: n.ly });
   return true;
 }
 
