@@ -5,8 +5,8 @@ Solana's most-traded memecoins and watch what they buy over the next 24 hours. T
 as a city: each coin they rotated into is a building, and the tallest towers are where the most
 sellers ended up.
 
-Live: **https://rotationcity.fun**. Data: [CoinGecko onchain API](https://www.coingecko.com/en/api)
-(Solana). Built for the CoinGecko × Superteam "Long Tail" hackathon.
+Live: **https://rotationcity.fun**. Data by [CoinGecko API](https://www.coingecko.com/en/api)
+(onchain, Solana). Built for the CoinGecko × Superteam "Long Tail" hackathon.
 
 A price chart shows what a coin did. Rotation City shows what its crowd did next: whether sellers
 went back to the same few coins, piled into a fresh launch, or scattered. It also tests whether that
@@ -34,6 +34,31 @@ everything without the wallets tagged as snipers. **What happened next** colours
 price move the day after. **Play** runs through the days.
 
 Counts are wallets, not people: one trader can run several wallets. Nothing here is advice.
+
+---
+
+## How CoinGecko API is used
+
+Every number on the map comes from CoinGecko's onchain API (Solana network). No other data source.
+
+| Step | Endpoint | What it gives us |
+|---|---|---|
+| Which coins are being sold | `/onchain/networks/solana/pools?sort=…`, `/trending_pools`, `/tokens/multi` | The day's most-traded memecoins, saved every 3 hours so past days are ranked from coins that were live then |
+| Who sold them | `/onchain/networks/solana/tokens/{mint}/trades/range` | Every sell of those coins, hour by hour, so we can sample a few thousand sellers |
+| What the sellers bought next | `/onchain/networks/solana/wallets/{wallet}/trades` | Each sampled wallet's trades in the 24 hours after it sold: the rotation itself |
+| Coin facts | `/onchain/networks/solana/tokens/multi?include=top_pools`, `/tokens/{mint}/pools` | Name, symbol, image, market cap, liquidity, pool creation time (coin age) |
+| What happened next | `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Daily closes, for the price during the buying and the day after |
+
+The key is used only by the scripts and the server worker; the browser loads static files and never
+sees it. A 3,000-wallet day costs about 4,000 calls.
+
+## How Solana is used
+
+- **Onchain data:** the whole map is Solana DEX activity: real sells and buys by Solana wallets,
+  across pump.fun, PumpSwap, Raydium, Meteora and the other venues CoinGecko indexes.
+- **Wallet connection and transactions:** each coin's panel has a Jupiter swap box. You connect a
+  Solana wallet and swap from the map; coins in the red tier open on selling (see
+  [Swapping](#swapping)).
 
 ---
 
@@ -192,11 +217,12 @@ A coin's panel has a Jupiter swap box (Jupiter's own widget, run from your own w
 ## Running it
 
 Python 3.10+, standard library only (plus Pillow for `images.py`). You need a CoinGecko API key with
-onchain endpoints, in the environment as `CG_PRO_API_KEY`. Never commit it.
+onchain endpoints, in the environment as `CG_PRO_API_KEY`. Copy [`.env.example`](.env.example) to
+`.env`, fill it in and `set -a; . ./.env; set +a`. Never commit `.env`.
 
 ```bash
 cd research
-export CG_PRO_API_KEY=...            # or keep it in ~/.longtail.env (collect_loop.sh reads that)
+set -a; . ../.env; set +a              # CG_PRO_API_KEY (or keep it in ~/.longtail.env for collect_loop.sh)
 export BUBBLE_SLICES=12              # 1-hour seller slices per day
 
 python3 -I spike/bubble_day.py data/bubbles/d3k 80 3000                  # last 24 hours
