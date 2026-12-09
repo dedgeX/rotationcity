@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bagMig: where memecoin sellers went</title>
+<title>Rotation City: where memecoin sellers went</title>
 <meta name="claude:search" content="An interactive map of Solana memecoin rotation: each coin that sellers of the day's top memecoins bought next is a planet in a starfield galaxy or a building in an isometric city, sized by how many wallets bought it. People drag floating planets, zoom the city, open a coin to see where its buyers came from and where its sellers went, and play through days while bombs hit the coins that crashed. Like a bubble chart, flow map or city builder view of crypto data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -203,7 +203,7 @@ details p{margin:8px 0 0}
   <main class="stage" id="stage">
     <div class="top">
       <div class="row">
-        <h1>Where memecoin sellers went</h1>
+        <h1>Rotation City</h1>
         <div class="modes" id="modes" role="group" aria-label="Map style">
           <button type="button" data-m="city">City</button><button type="button" data-m="galaxy">Galaxy</button>
         </div>
@@ -983,6 +983,10 @@ function float(sel, nodes, [x0, y0, x1, y1], onTick, homePull = .02, pad = 18, d
 }
 
 // ---------- panel ----------
+function foot(p) {
+  const f = el(p, "div", "foot", "Counts are wallets, not people: one trader can use several wallets. Not advice. Data: CoinGecko onchain API. Made by the team behind ");
+  f.append("a").attr("href", "https://app.dedge.pro").attr("rel", "noopener").text("dEdge"); f.append("span").text(".");
+}
 const hour = t => new Date(t * 1000).toUTCString().slice(5, 22) + " UTC";
 const age = h => h < 48 ? `${Math.round(h)}h` : `${Math.round(h / 24)}d`;
 function el(p, tag, cls, text) { const e = p.append(tag); if (cls) e.attr("class", cls); if (text !== undefined) e.text(text); return e; }
@@ -1014,7 +1018,7 @@ function panel(mint) {
   if (ins.length) { el(p, "h3", "", "Its buyers had just sold"); bars(p, ins.slice(0, 10).map(e => ({ mint: e.s, w: e.w })), "in"); }
   if (outs.length) { el(p, "h3", "", "Its sellers then bought"); bars(p, outs.slice(0, 10).map(e => ({ mint: e.d, w: e.w })), "out"); }
   el(p, "p").append("a").attr("href", `https://www.geckoterminal.com/solana/tokens/${mint}`).attr("target", "_blank").attr("rel", "noopener").text("Open chart on GeckoTerminal");
-  el(p, "div", "foot", "Counts are wallets, not people: one trader can use several wallets. Not advice. Data: CoinGecko onchain API.");
+  foot(p);
 }
 
 function verdicts(p, c) {
@@ -1091,7 +1095,7 @@ function overviewPanel(p) {
   if (piles.length) { el(p, "h3", "", "Same-hour moves");
     piles.slice(0, 6).forEach(e => el(p, "p", "rushnote", `${e.pile.w} wallets sold ${sym(D.by[e.s])} and bought ${sym(D.by[e.d])} within one hour (${hour(e.pile.t)}).`)); }
   const notes = el(p, "p", "full"); notes.append("a").attr("href", "https://claude.ai/artifact/LopoZT3Uy6qGoCpAg4E3ou").text("Read the lab notes: method, every experiment, the next-day test");
-  el(p, "div", "foot", "Counts are wallets, not people: one trader can use several wallets. Not advice. Data: CoinGecko onchain API.");
+  foot(p);
 }
 
 function nextSummary(p) {
