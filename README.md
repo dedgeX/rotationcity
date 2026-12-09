@@ -232,3 +232,5 @@ deploy/            Docker Compose + Caddy for the VPS, and the publish script
 ---
 
 Made by the team behind [dEdge](https://app.dedge.pro). Data from the CoinGecko onchain API.
+
+Licensed under [MIT](LICENSE).
