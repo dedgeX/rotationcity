@@ -134,14 +134,15 @@ details p{margin:8px 0 0}
 .modes button{border:0;background:none;border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px;min-height:32px}
 .modes button[aria-pressed="true"]{background:var(--deep);color:var(--foam);font-weight:700}
 /* city: sky by day or night, district colours, lit windows at night */
-:root{--sky1:#BFDDF2;--sky2:#EEF5FA;--ground:#B9C7D2;--plot:#D3DEE6;--win:rgba(255,255,255,.75);--label:#24394D}
-:root[data-theme="dark"]{--sky1:#060B1A;--sky2:#14213B;--ground:#1A2438;--plot:#24314B;--win:#FFD978;--label:#C9D6E6}
+:root{--sky1:#BFDDF2;--sky2:#EEF5FA;--ground:#B9C7D2;--plot:#D3DEE6;--wl:rgba(232,244,255,.92);--wd:rgba(24,36,60,.42);--label:#24394D}
+:root[data-theme="dark"]{--sky1:#060B1A;--sky2:#14213B;--ground:#1A2438;--plot:#24314B;--wl:#FFD978;--wd:rgba(0,0,0,.45);--label:#C9D6E6}
 [data-mode="city"] .mapbox{background:linear-gradient(var(--sky1),var(--sky2))}
 .asphalt{fill:var(--ground)}.plot{fill:var(--plot)}
 .dlabel{font:700 13px Figtree,sans-serif;fill:var(--label);paint-order:stroke;stroke:var(--plot);stroke-width:4px}
 .dlabel .dsub{font-weight:400;fill:var(--mist)}
 .bld{cursor:pointer}.bld:focus{outline:none}
-.bld .win{fill:none;stroke:var(--win);stroke-width:2;stroke-dasharray:3 3}
+.bld .wl{fill:var(--wl)}.bld .wd{fill:var(--wd)}
+.bld .door{fill:#1E2230;opacity:.8}.bld .edge{stroke:#fff;stroke-opacity:.28;stroke-width:1}
 .bld:hover .t,.bld:focus-visible .t,.bld.sel .t{stroke:var(--deep);stroke-width:2}
 .bld .csym{font:700 12px Figtree,sans-serif;fill:var(--deep);paint-order:stroke;stroke:var(--sky2);stroke-width:4px}
 .bld .csub{font-size:11px;fill:var(--mist);paint-order:stroke;stroke:var(--sky2);stroke-width:4px}
@@ -189,7 +190,7 @@ details p{margin:8px 0 0}
       <div class="row">
         <h1>Where memecoin sellers went</h1>
         <div class="modes" id="modes" role="group" aria-label="Map style">
-          <button type="button" data-m="galaxy">Galaxy</button><button type="button" data-m="city">City</button>
+          <button type="button" data-m="city">City</button><button type="button" data-m="galaxy">Galaxy</button>
         </div>
         <button class="theme" id="theme" type="button"></button>
       </div>
@@ -242,12 +243,13 @@ function setTheme(t) {
   themeBtn.textContent = t === "dark" ? "Light mode" : "Dark mode";
 }
 setTheme(store.get("bagmig-theme") || document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-themeBtn.onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; store.set("bagmig-theme", t); setTheme(t); };
+themeBtn.onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; store.set("bagmig-theme", t); setTheme(t);
+  if (D && mode === "city") render(cur(), true); };  // windows light up differently by night
 
 // ---------- map style: galaxy or city ----------
-let mode = store.get("bagmig-mode") === "city" ? "city" : "galaxy", zT = d3.zoomIdentity, world = null, layer = null;
+let mode = store.get("bagmig-view") === "galaxy" ? "galaxy" : "city", zT = d3.zoomIdentity, world = null, layer = null;
 function setMode(m) {
-  mode = m; document.documentElement.dataset.mode = m; store.set("bagmig-mode", m);
+  mode = m; document.documentElement.dataset.mode = m; store.set("bagmig-view", m);
   d3.selectAll("#modes button").attr("aria-pressed", function () { return this.dataset.m === m; });
   zT = d3.zoomIdentity; svg.call(zoom.transform, zT);  // each world starts unzoomed
   sky();
@@ -255,7 +257,8 @@ function setMode(m) {
 // zoom and pan for both worlds: wheel, two-finger pinch (one finger keeps scrolling the page), buttons and keys
 const zoom = d3.zoom().scaleExtent([.6, 6])
   .filter(ev => ev.type === "touchstart" ? ev.touches.length > 1 : !ev.button && ev.type !== "dblclick")
-  .on("zoom", ev => { zT = ev.transform; if (layer) layer.attr("transform", zT); });
+  .on("zoom", ev => { zT = ev.transform; if (!layer) return; layer.attr("transform", zT);
+    layer.selectAll("g.tag").attr("transform", n => `translate(${n.lx},${n.ly}) scale(${1 / zT.k})`); });
 svg.call(zoom).style("touch-action", "pan-y");
 const zoomBy = k => svg.transition().duration(reduce ? 0 : 280).call(zoom.scaleBy, k);
 const zoomReset = () => svg.transition().duration(reduce ? 0 : 280).call(zoom.transform, d3.zoomIdentity);
@@ -743,7 +746,7 @@ function city(g, W, H, mint) {
   // height is one-dimensional, so it is linear in wallets; width follows the dollars they spent
   const maxS = d3.max(tops, size) || 1, maxU = d3.max(tops, n => n.in_usd) || 1;
   const hOf = n => n.suburb ? 5 : 8 + (maxH - 8) * Math.max(0, size(n)) / maxS;
-  const wOf = n => n.suburb ? .3 : .34 + .56 * Math.sqrt((n.in_usd || 0) / maxU);
+  const wOf = n => n.suburb ? .5 : .34 + .56 * Math.sqrt((n.in_usd || 0) / maxU);
   world = g.append("g").attr("class", "world");
   // ground, plots, district names
   const poly = pts => "M" + pts.map(p => p.join(",")).join("L") + "Z";
@@ -765,11 +768,49 @@ function city(g, W, H, mint) {
     .on("keydown", (ev, n) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(n.mint); } });
   const body = bs.append("g").attr("class", "body");
   const col = n => d3.color(risk(n).c), hwO = n => HW * n.s, hhO = n => HH * n.s;
-  body.append("path").attr("class", "l").attr("fill", n => col(n).formatHex()).attr("d", n => { const hw = hwO(n), hh = hhO(n); return poly([[-hw, -n.h], [0, hh - n.h], [0, hh], [-hw, 0]]); });
-  body.append("path").attr("class", "r").attr("fill", n => col(n).darker(.9).formatHex()).attr("d", n => { const hw = hwO(n), hh = hhO(n); return poly([[0, hh - n.h], [hw, -n.h], [hw, 0], [0, hh]]); });
-  body.filter(n => !n.suburb).append("path").attr("class", "win").attr("d", n => { const hw = hwO(n), hh = hhO(n);
-    let d = ""; for (let z = 9; z < n.h - 5; z += 9) d += `M${-hw * .86},${-z + hh * .14}L${-hw * .14},${hh * .86 - z}M${hw * .14},${hh * .86 - z}L${hw * .86},${hh * .14 - z}`; return d; });
-  body.append("path").attr("class", "t").attr("fill", n => col(n).brighter(.6).formatHex()).attr("d", n => { const hw = hwO(n), hh = hhO(n); return poly([[0, -n.h - hh], [hw, -n.h], [0, hh - n.h], [-hw, -n.h]]); });
+  const quad = pts => "M" + pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L") + "Z";
+  const hash = (str, i) => { let h = 2166136261; for (const ch of str + ":" + i) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+  const night = document.documentElement.dataset.theme === "dark";
+  body.each(function (n) {
+    const b = d3.select(this), hw = hwO(n), hh = hhO(n), c = col(n), h = n.h;
+    // a point on the left face (u: 0 = back-left corner, 1 = front corner) or right face, at height z
+    const Lp = (u, z) => [-hw + u * hw, u * hh - z], Rp = (u, z) => [u * hw, hh - u * hh - z];
+    const face = (F, z0, z1, u0 = 0, u1 = 1) => quad([F(u0, z1), F(u1, z1), F(u1, z0), F(u0, z0)]);
+    if (n.suburb) {  // a little house: pale walls, hip roof in the risk colour, a door and a window
+      const wh = 6, wall = d3.color(night ? "#7A8096" : "#F3EADF"), apex = [0, -wh - Math.max(7, hh * .9)];
+      const L = [-hw, -wh], Rr = [hw, -wh], Bk = [0, -wh - hh], Fr = [0, hh - wh];
+      b.append("path").attr("fill", wall.formatHex()).attr("d", face(Lp, 0, wh));
+      b.append("path").attr("fill", wall.darker(.6).formatHex()).attr("d", face(Rp, 0, wh));
+      b.append("path").attr("class", "door").attr("d", face(Rp, 0, 4.2, .45, .66));
+      b.append("path").attr("class", "wl").attr("d", face(Lp, 2.2, 4.6, .32, .62));
+      b.append("path").attr("fill", c.darker(1).formatHex()).attr("d", quad([L, Bk, apex]) + quad([Bk, Rr, apex]));
+      b.append("path").attr("class", "t").attr("fill", c.formatHex()).attr("d", quad([L, Fr, apex]));
+      b.append("path").attr("fill", c.darker(.7).formatHex()).attr("d", quad([Fr, Rr, apex]));
+      return;
+    }
+    b.append("path").attr("class", "l").attr("fill", c.formatHex()).attr("d", face(Lp, 0, h));
+    b.append("path").attr("class", "r").attr("fill", c.darker(.9).formatHex()).attr("d", face(Rp, 0, h));
+    // ground floor: darker band and an entrance
+    const gf = 7;
+    b.append("path").attr("fill", c.darker(1.7).formatHex()).attr("d", face(Lp, 0, gf) + face(Rp, 0, gf));
+    b.append("path").attr("class", "door").attr("d", face(Rp, 0, 5.5, .38, .62));
+    // window panes, floor by floor; some lit, some dark (more lit by night)
+    const fh = Math.max(7, Math.min(11, th * .22)), cols = Math.max(2, Math.min(5, Math.round(hw / 6.5)));
+    let lit = "", off = "";
+    for (const [k, F] of [["l", Lp], ["r", Rp]])
+      for (let z = gf + 3, f = 0; z + fh * .55 < h - 5; z += fh, f++)
+        for (let j = 0; j < cols; j++) {
+          const d = face(F, z, z + fh * .55, (j + .2) / cols, (j + .8) / cols);
+          if (hash(n.mint + k, f * 7 + j) < (night ? .5 : .78)) lit += d; else off += d;
+        }
+    b.append("path").attr("class", "wl").attr("d", lit);
+    b.append("path").attr("class", "wd").attr("d", off);
+    b.append("path").attr("class", "edge").attr("d", `M0,${hh.toFixed(1)}V${(hh - h).toFixed(1)}`);
+    // roof slab with a parapet: inner square sits a shade darker
+    const T = [[0, -h - hh], [hw, -h], [0, hh - h], [-hw, -h]], k = .74;
+    b.append("path").attr("class", "t").attr("fill", c.brighter(.5).formatHex()).attr("d", quad(T));
+    b.append("path").attr("fill", c.darker(.35).formatHex()).attr("d", quad(T.map(([x, y]) => [x * k, -h + (y + h) * k])));
+  });
   // the city rises when a day opens
   if (T) body.attr("transform", "scale(1,0.02)").transition().delay(n => 60 + (n.gx + n.gy) * 25).duration(T).ease(d3.easeCubicOut).attr("transform", "scale(1,1)");
   const roof = bs.filter(n => !n.suburb).append("g").attr("class", "roof").attr("transform", n => `translate(0,${-n.h - hhO(n)})`);
@@ -804,10 +845,11 @@ function city(g, W, H, mint) {
   }
   if (group) room.clear();
   const named = world.append("g").attr("class", "labels").attr("pointer-events", "none").selectAll("g").data(list.filter(n => room.has(n.mint))).join("g")
-    .attr("class", "bld").attr("transform", n => `translate(${n.x},${n.y - n.h - hhO(n)})`);
+    .attr("class", "bld tag").each(n => { n.lx = n.x; n.ly = n.y - n.h - hhO(n) - 2 * cr - 4; })  // anchored on top of the coin sign
+    .attr("transform", n => `translate(${n.lx},${n.ly}) scale(${1 / zT.k})`);  // names keep their screen size when zooming
   if (T) named.style("opacity", 0).transition().delay(n => 60 + (n.gx + n.gy) * 25 + T).duration(T / 2).style("opacity", 1);
-  named.append("text").attr("class", "csym").attr("text-anchor", "middle").attr("y", -2 * cr - 22).text(n => sym(n));
-  named.append("text").attr("class", n => "csub" + (nx(n) === null ? "" : nx(n) >= 0 ? " up" : " down")).attr("text-anchor", "middle").attr("y", -2 * cr - 9)
+  named.append("text").attr("class", "csym").attr("text-anchor", "middle").attr("y", -18).text(n => sym(n));
+  named.append("text").attr("class", n => "csub" + (nx(n) === null ? "" : nx(n) >= 0 ? " up" : " down")).attr("text-anchor", "middle").attr("y", -5)
     .text(n => { const v = nx(n); return v !== null ? `${ret(v)} next day` : sub(n); });
   // copycat blocks: one name per block, floating over its tallest tower
   if (group) world.append("g").attr("class", "labels").selectAll("text").data(blocks).join("text").attr("class", "dlabel").attr("text-anchor", "middle")
