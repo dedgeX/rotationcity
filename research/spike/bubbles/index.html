@@ -74,6 +74,7 @@ button,input{font:inherit;color:inherit}
 .days .play{align-self:center;margin-right:6px;color:var(--deep);background:var(--chip);padding:7px 13px;border-radius:999px;font-size:14px}
 .legend{position:absolute;right:16px;bottom:16px;z-index:3;background:var(--foam);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--mist);display:grid;gap:3px;max-width:240px}
 .legend b{color:var(--deep);font-weight:700}
+.legend details{background:none;padding:0;margin:0}.legend summary{font-weight:400;color:var(--mist)}.legend details div{margin-top:3px}
 .sw{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:6px;border:3px solid}
 aside{background:var(--foam);padding:24px 24px 40px;overflow-y:auto;border-left:1px solid var(--line);transition:background-color .3s}
 aside h2{margin:0;font:800 30px/1.05 Unbounded,sans-serif;word-break:break-word}
@@ -137,18 +138,16 @@ details p{margin:8px 0 0}
 .dlabel{font:700 13px Figtree,sans-serif;fill:var(--label);paint-order:stroke;stroke:var(--plot);stroke-width:4px}
 .dlabel .dsub{font-weight:400;fill:var(--mist)}
 .bld{cursor:pointer}.bld:focus{outline:none}
-.bld .t{fill:var(--bt)}.bld .l{fill:var(--bl)}.bld .r{fill:var(--br)}
 .bld .win{fill:none;stroke:var(--win);stroke-width:2;stroke-dasharray:3 3}
 .bld:hover .t,.bld:focus-visible .t,.bld.sel .t{stroke:var(--deep);stroke-width:2}
 .bld .csym{font:700 12px Figtree,sans-serif;fill:var(--deep);paint-order:stroke;stroke:var(--sky2);stroke-width:4px}
 .bld .csub{font-size:11px;fill:var(--mist);paint-order:stroke;stroke:var(--sky2);stroke-width:4px}
 .bld .csub.up{fill:var(--up)}.bld .csub.down{fill:var(--down)}
 .bld.dim{opacity:.22}
-.d-launch{--bt:#FF9DBB;--bl:#E25E86;--br:#A53A5F}
-.d-fresh{--bt:#FFD08A;--bl:#E8A048;--br:#AD6E22}
-.d-mid{--bt:#93E6D3;--bl:#3FB69C;--br:#217F6C}
-.d-old{--bt:#B3C0FF;--bl:#7484E2;--br:#4855AB}
-.d-fam{--bt:#D4B8FF;--bl:#9F7BE6;--br:#6C4BAE}
+.plot.d-launch{fill:#F2CFDC}.plot.d-fresh{fill:#F3E0C2}.plot.d-mid{fill:#CBEBE1}.plot.d-old{fill:#D3DAF5}.plot.d-fam{fill:#E2D8F5}
+:root[data-theme="dark"] .plot.d-launch{fill:#3B2233}:root[data-theme="dark"] .plot.d-fresh{fill:#3A2F1F}
+:root[data-theme="dark"] .plot.d-mid{fill:#1C3833}:root[data-theme="dark"] .plot.d-old{fill:#232C50}:root[data-theme="dark"] .plot.d-fam{fill:#2E2547}
+.bld.suburb{opacity:.8}
 .bld.hit .t{fill:var(--down)}
 .bld.gain .t{fill:var(--up)}
 .smoke circle{fill:#9AA6B2;opacity:0;animation:smoke 3.2s ease-out infinite}
@@ -256,7 +255,7 @@ d3.selectAll("#modes button").on("click", function () { if (this.dataset.m !== m
   sh.append("stop").attr("offset", "0%").attr("stop-color", "#fff").attr("stop-opacity", .28);
   sh.append("stop").attr("offset", "45%").attr("stop-color", "#fff").attr("stop-opacity", 0);
   sh.append("stop").attr("offset", "100%").attr("stop-color", "#000").attr("stop-opacity", .7);
-  for (const [k, c] of Object.entries({ blue: "#5B8CFF", red: "#FF5A3C", cyan: "#4DF0FF", gold: "#FFC23D", green: "#3DDC84" })) {
+  for (const [k, c] of Object.entries({ hot: "#FF4D5E", warm: "#FF9F43", mild: "#F2C94C", calm: "#5B8CFF", none: "#8A93B0", green: "#3DDC84" })) {
     const g = defs.append("radialGradient").attr("id", "halo-" + k);
     g.append("stop").attr("offset", "55%").attr("stop-color", c).attr("stop-opacity", .55);
     g.append("stop").attr("offset", "100%").attr("stop-color", c).attr("stop-opacity", 0);
@@ -387,6 +386,28 @@ function crowdBlock(p, hi) {
   li.append("span").attr("class", d => "bar" + (d.m >= 0 ? " pos" : "")).style("width", b => 100 * Math.abs(b.m) / max + "%");
 }
 
+// risk = coin age x crowd size, the cut that predicted the next day in the backtest
+const RISK = [
+  { k: "hot", c: "#FF4D5E", label: "Under a week old, 25+ wallets", test: n => n.age !== null && n.age < 168 && n.in_w >= 25 },
+  { k: "warm", c: "#FF9F43", label: "Under a week old, 10 to 24", test: n => n.age !== null && n.age < 168 && n.in_w >= 10 },
+  { k: "mild", c: "#F2C94C", label: "Under a week old, under 10", test: n => n.age !== null && n.age < 168 },
+  { k: "calm", c: "#5B8CFF", label: "A week old or more", test: n => n.age !== null },
+  { k: "none", c: "#8A93B0", label: "Age unknown", test: () => true },
+];
+const risk = n => RISK.find(r => r.test(n));
+function riskStats() {  // pooled over past days: median next-day move per tier
+  const v = new Map(RISK.map(r => [r.k, []]));
+  for (const d of DAYS) { const R = OUT.returns && OUT.returns[d.id]; if (!R) continue;
+    for (const n of d.list) { const x = R[n.mint] && R[n.mint].next; if (x !== null && x !== undefined) v.get(risk(n).k).push(x); } }
+  return new Map([...v].map(([k, a]) => [k, a.length ? { m: d3.median(a), n: a.length } : null]));
+}
+function riskKey(L) {
+  const st = riskStats();
+  L.append("div").text(st.get("hot") ? "Colour = risk (median next-day move on past days):" : "Colour = risk:");
+  L.append("div").attr("class", "key").html(RISK.filter(r => r.k !== "none").map(r => {
+    const x = st.get(r.k); return `<span><i style="background:${r.c}"></i>${r.label}${x && x.n >= 10 ? ` <b>${ret(x.m)}</b>` : ""}</span>`; }).join(""));
+}
+
 const cur = () => trail[trail.length - 1] || null;
 const sym = n => "$" + (n.sym || n.mint.slice(0, 4)).slice(0, 14) + (D && D.dup.has(n.sym) ? " " + n.mint.slice(0, 4) : "");
 const img = n => IMG[n.mint] || (n.img && location.hostname === "127.0.0.1" ? n.img : "");
@@ -473,17 +494,21 @@ function drawTrail() {
 function legend() {
   const L = d3.select("#legend").html("");
   if (mode === "city") {
-    L.append("div").append("b").text("Height = " + LENSES.find(l => l.k === lens).tip.replace(/^Size = /, "").toLowerCase());
-    if (lens === "copy") L.append("div").text("Each block is one name shared by several coins.");
-    else L.append("div").attr("class", "key").html(DIST.map(t => `<span><i style="background:${{ launch: "#E25E86", fresh: "#E8A048", mid: "#3FB69C", old: "#7484E2" }[t.k]}"></i>${t.label}: ${t.sub}</span>`).join(""));
-    L.append("div").text("Crane: launched in the last 24 hours. Smoke: one of the coins being sold. Bolt: most buyers came within one hour.");
-    L.append("div").text("Scroll or pinch to zoom, drag to move. Click a tower to see where its buyers came from.");
+    L.append("div").append("b").text("Height = " + LENSES.find(l => l.k === lens).tip.replace(/^Size = /, "").toLowerCase() + ". Width = dollars spent.");
+    riskKey(L);
+    const more = L.append("details"); more.append("summary").text("More");
+    if (lens === "copy") more.append("div").text("Each block is one name shared by several coins.");
+    else more.append("div").text("Ground: " + DIST.map(t => `${t.label.toLowerCase()} (${t.sub})`).join(", ") + ". Low blocks at the front: the next 45 coins.");
+    more.append("div").text("Crane: launched in the last 24 hours. Smoke: one of the coins being sold. Bolt: most buyers came within one hour.");
+    more.append("div").text("Scroll or pinch to zoom, drag to move. Click a tower to see where its buyers came from.");
     if (showNext) L.append("div").html(`<span class="sw" style="border-color:var(--up)"></span>green roof: up 20%+ the next day<br><span class="sw" style="border-color:var(--down)"></span>red roof: down 20%+`);
     return;
   }
   if (mode === "galaxy") {
-    L.append("div").append("b").text(LENSES.find(l => l.k === lens).tip);
-    L.append("div").text("Red giant: a coin being sold. Cyan glow: launched in the last 24 hours. Gold glow: most buyers came within one hour. Ringed planet: 3 or more coins share its name (×2: two do).");
+    L.append("div").append("b").text(LENSES.find(l => l.k === lens).tip + ". Glow size = dollars spent.");
+    riskKey(L);
+    const more = L.append("details"); more.append("summary").text("More");
+    more.append("div").text("Dots: the next 45 coins. Orange dashed ring: a coin being sold. Ringed planet: 3 or more coins share its name. Bolt: most buyers came within one hour. Drag a planet to move it.");
     if (showNext) L.append("div").html(`<span class="sw" style="border-color:var(--up)"></span>green glow: up 20%+ the next day<br><span class="sw" style="border-color:var(--down)"></span>burst: down 20%+`);
     return;
   }
@@ -504,13 +529,17 @@ function bubble(sel, r) {
     .on("click", (ev, d) => go(d.mint))
     .on("keydown", (ev, d) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(d.mint); } });
   sel.selectAll("*").remove();
+  // asteroids: coins outside the top, a small dot in their risk colour
+  sel.filter(d => d.ast).classed("ast", true).append("circle").attr("r", d => r(d)).attr("fill", d => risk(d).c).attr("fill-opacity", .75)
+    .append("title").text(d => `${sym(d)}: ${d.in_w} wallets`);
+  sel = sel.filter(d => !d.ast);
   const id = d => "c" + d.mint + (d.center ? "x" : "");
   const gal = mode === "galaxy", nx = d => { const o = showNext && outcome(d.mint); return o && o.next !== null ? o.next : null; };
   const ringArc = (d, front) => { const rx = r(d) * 1.38, ry = r(d) * .3; return front ? `M${rx},0 A${rx},${ry} 0 0 1 ${-rx},0` : `M${-rx},0 A${rx},${ry} 0 0 1 ${rx},0`; };
   if (gal) {
-    sel.append("circle").attr("class", "halo").attr("r", d => r(d) * 1.5).attr("pointer-events", "none").attr("fill", d => {
+    sel.append("circle").attr("class", "halo").attr("r", d => r(d) * (1.12 + .7 * (d.glow ?? .35))).attr("pointer-events", "none").attr("fill", d => {
       const n = nx(d); if (n !== null && n >= .2) return "url(#halo-green)";
-      return `url(#halo-${d.src ? "red" : d.isNew ? "cyan" : d.rush ? "gold" : "blue"})`; });
+      return `url(#halo-${risk(d).k})`; });
     sel.filter(d => d.famSize >= 3 && !d.center).append("path").attr("d", d => ringArc(d, false)).attr("transform", "rotate(-18)")
       .attr("fill", "none").attr("stroke", "#CDBBFF").attr("stroke-opacity", .55).attr("stroke-width", d => Math.max(1.5, r(d) / 16));
   }
@@ -574,28 +603,32 @@ function render(mint, instant) {
 }
 
 function pick(W) {
-  const L = D.list, cap = n => Math.round(n * (W < 600 ? .45 : W < 900 ? .7 : 1));
-  if (lens === "rising") return { nodes: L.filter(n => n.in_w >= 6 && n.delta > 0).sort((a, b) => b.delta - a.delta).slice(0, cap(36)), size: n => n.delta,
-    empty: D === DAYS[0] ? "Rising needs the day before: pick a later day." : "No coin gained share today." };
-  if (lens === "new") return { nodes: L.filter(n => n.isNew && n.in_w >= 3).sort((a, b) => b.in_w - a.in_w).slice(0, cap(40)), size: n => n.in_w,
-    empty: "No coins launched that day with 3 or more buyers (or this day has no launch times)." };
-  if (lens === "copy") return { nodes: [...D.fam.values()].sort((a, b) => d3.sum(b, n => n.in_w) - d3.sum(a, n => n.in_w)).slice(0, cap(12))
-      .flatMap(v => v.slice().sort((a, b) => b.in_w - a.in_w).slice(0, W < 600 ? 4 : 6)), size: n => n.in_w, group: true,
+  // the top F get full size and pictures; the next few dozen stay small (asteroids / suburbs) so the giants read as giants
+  const L = D.list, F = W < 600 ? 12 : W < 900 ? 18 : 25, Rn = W < 600 ? 18 : 45;
+  const out = (all, size, empty) => ({ nodes: all.slice(0, F), rest: all.slice(F, F + Rn), size, empty });
+  if (lens === "rising") return out(L.filter(n => n.in_w >= 6 && n.delta > 0).sort((a, b) => b.delta - a.delta), n => n.delta,
+    D === DAYS[0] ? "Rising needs the day before: pick a later day." : "No coin gained share today.");
+  if (lens === "new") return out(L.filter(n => n.isNew && n.in_w >= 3).sort((a, b) => b.in_w - a.in_w), n => n.in_w,
+    "No coins launched that day with 3 or more buyers (or this day has no launch times).");
+  if (lens === "copy") return { nodes: [...D.fam.values()].sort((a, b) => d3.sum(b, n => n.in_w) - d3.sum(a, n => n.in_w)).slice(0, W < 600 ? 6 : 12)
+      .flatMap(v => v.slice().sort((a, b) => b.in_w - a.in_w).slice(0, W < 600 ? 4 : 6)), rest: [], size: n => n.in_w, group: true,
     empty: "No copycat names this day." };
-  if (lens === "fleets") return { nodes: L.filter(n => n.rush).sort((a, b) => b.rush.w - a.rush.w).slice(0, cap(40)), size: n => n.rush.w, empty: "No one-hour fleets this day." };
-  return { nodes: L.filter(n => n.in_w >= 3).sort((a, b) => b.in_w - a.in_w).slice(0, cap(50)), size: n => n.in_w, empty: "Nothing to show." };
+  if (lens === "fleets") return out(L.filter(n => n.rush).sort((a, b) => b.rush.w - a.rush.w), n => n.rush.w, "No one-hour fleets this day.");
+  return out(L.filter(n => n.in_w >= 3).sort((a, b) => b.in_w - a.in_w), n => n.in_w, "Nothing to show.");
 }
 
 function overview(g, W, H) {
-  const { nodes, size, empty, group } = pick(W);
+  const { nodes, rest, size, empty, group } = pick(W);
   const x0 = 12, y0 = 8, w = W - 24, h = H - 92;
   if (!nodes.length) { g.append("text").attr("class", "empty").attr("x", W / 2).attr("y", H / 2.4).attr("text-anchor", "middle").text(empty); return; }
   // area is true to the number; bubbles together cover ~36% of the sea
-  const k = Math.sqrt(.36 * w * h / (Math.PI * d3.sum(nodes, size)));
-  const leaves = nodes.map((n, i) => {
-    const p = pos.get(n.mint);
-    return { ...n, label: null, r: Math.max(W < 600 ? 10 : 12, k * Math.sqrt(size(n))),
-      x: p ? p.x : x0 + w / 2 + Math.cos(i * 2.4) * i * 10, y: p ? p.y : y0 + h / 2 + Math.sin(i * 2.4) * i * 7 };
+  const k = Math.sqrt(.32 * w * h / (Math.PI * d3.sum(nodes, size)));
+  const maxU = d3.max(nodes, n => n.in_usd) || 1;
+  const leaves = [...nodes, ...(mode === "galaxy" ? rest : [])].map((n, i) => {
+    const p = pos.get(n.mint), ast = i >= nodes.length;
+    return { ...n, ast, label: null, glow: Math.sqrt((n.in_usd || 0) / maxU),
+      r: ast ? (W < 600 ? 3.5 : 4.5) : Math.max(W < 600 ? 9 : 11, k * Math.sqrt(size(n))),
+      x: p ? p.x : x0 + w / 2 + Math.cos(i * 2.4) * i * 9, y: p ? p.y : y0 + h / 2 + Math.sin(i * 2.4) * i * 6 };
   });
   let fx = () => x0 + w / 2, fy = () => y0 + h / 2, fs = [.03, .05];
   if (group) {  // each family gets its own spot on a loose grid, members pulled together
@@ -605,8 +638,8 @@ function overview(g, W, H) {
     fx = d => home.get(d.famKey)[0]; fy = d => home.get(d.famKey)[1]; fs = [.25, .25];
   }
   const sim = d3.forceSimulation(leaves).stop()
-    .force("x", d3.forceX(fx).strength(fs[0])).force("y", d3.forceY(fy).strength(fs[1]))
-    .force("c", d3.forceCollide(d => d.r + 20).iterations(3));
+    .force("x", d3.forceX(fx).strength(d => d.ast ? .004 : fs[0])).force("y", d3.forceY(fy).strength(d => d.ast ? .006 : fs[1]))
+    .force("c", d3.forceCollide(d => d.r + (d.ast ? 5 : 20)).iterations(3));
   const clamp = d => { d.x = Math.max(x0 + d.r, Math.min(x0 + w - d.r, d.x)); d.y = Math.max(y0 + d.r, Math.min(y0 + h - d.r - 28, d.y)); };
   for (let i = 0; i < (pos.size ? 160 : 400); i++) { sim.tick(); leaves.forEach(clamp); }
   const sel = g.selectAll("g.node").data(leaves, d => d.mint).join("g").attr("transform", d => `translate(${d.x},${d.y})`).call(bubble, d => d.r);
@@ -662,15 +695,16 @@ const DIST = [
   { k: "old", label: "Old town", sub: "a month or older", test: () => true },
 ];
 function city(g, W, H, mint) {
-  const { nodes, size, empty, group } = pick(W);
+  const { nodes: tops, rest, size, empty, group } = pick(W);
+  const nodes = [...tops, ...rest.map(n => ({ ...n, suburb: true }))];
   if (!nodes.length) { g.append("text").attr("class", "empty").attr("x", W / 2).attr("y", H / 2.4).attr("text-anchor", "middle").text(empty); return true; }
-  if (mint && !nodes.some(n => n.mint === mint)) return false;  // not on this skyline: fall back to the flow view
+  if (mint && !tops.some(n => n.mint === mint)) return false;  // not on this skyline: fall back to the flow view
   // blocks: districts by age, or one block per copycat name
   let blocks = group
     ? d3.groups(nodes, n => n.famKey).map(([k, v]) => ({ label: `$${v[0].sym}`, sub: `${v[0].famSize} coins share the name`, cls: "d-fam", nodes: v }))
     : DIST.map(t => ({ label: t.label, sub: t.sub, cls: "d-" + t.k, nodes: [] }));
   if (!group) { nodes.forEach(n => blocks[DIST.findIndex(t => t.test(n.age))].nodes.push(n)); blocks = blocks.filter(b => b.nodes.length); }
-  blocks.forEach(b => { b.nodes.sort((a, c) => size(c) - size(a)); b.side = Math.ceil(Math.sqrt(b.nodes.length)); });
+  blocks.forEach(b => { b.nodes.sort((a, c) => (!!a.suburb - !!c.suburb) || size(c) - size(a)); b.side = Math.ceil(Math.sqrt(b.nodes.length)); });
   // block grid: each column as wide as its widest block, each row as deep as its deepest
   const bc = Math.ceil(Math.sqrt(blocks.length)), br = Math.ceil(blocks.length / bc);
   const colW = d3.range(bc).map(c => d3.max(blocks.filter((b, i) => i % bc === c), b => b.side) || 0);
@@ -687,68 +721,71 @@ function city(g, W, H, mint) {
   const tw = Math.min(120, 2 * (W - 40) / (GX + GY), 4 * (H - 120 - maxH) / (GX + GY)), th = tw / 2;
   const ox = W / 2 - (GX - GY) * tw / 4, oy = maxH + 46;
   const P = (gx, gy) => [ox + (gx - gy) * tw / 2, oy + (gx + gy) * th / 2];
-  const maxS = d3.max(nodes, size) || 1;
-  const hOf = n => 10 + (maxH - 10) * Math.sqrt(Math.max(0, size(n)) / maxS);
+  // height is one-dimensional, so it is linear in wallets; width follows the dollars they spent
+  const maxS = d3.max(tops, size) || 1, maxU = d3.max(tops, n => n.in_usd) || 1;
+  const hOf = n => n.suburb ? 5 : 8 + (maxH - 8) * Math.max(0, size(n)) / maxS;
+  const wOf = n => n.suburb ? .3 : .34 + .56 * Math.sqrt((n.in_usd || 0) / maxU);
   world = g.append("g").attr("class", "world").attr("transform", cityZ);
   // ground, plots, district names
   const poly = pts => "M" + pts.map(p => p.join(",")).join("L") + "Z";
   world.append("path").attr("class", "asphalt").attr("d", poly([P(-.6, -.6), P(GX + .6, -.6), P(GX + .6, GY + .6), P(-.6, GY + .6)]));
-  world.selectAll("path.plot").data(blocks).join("path").attr("class", "plot")
+  world.selectAll("path.plot").data(blocks).join("path").attr("class", b => "plot " + b.cls)
     .attr("d", b => poly([P(b.gx - .1, b.gy - .1), P(b.gx + b.S + .1, b.gy - .1), P(b.gx + b.S + .1, b.gy + b.S + .1), P(b.gx - .1, b.gy + b.S + .1)]));
   // towers, back to front
   const nx = n => { const o = showNext && outcome(n.mint); return o && o.next !== null ? o.next : null; };
-  const list = nodes.map(n => { const [x, y] = P(n.gx + .5, n.gy + .5); return { ...n, x, y, h: hOf(n) }; })
+  const list = nodes.map(n => { const [x, y] = P(n.gx + .5, n.gy + .5); return { ...n, x, y, h: hOf(n), s: wOf(n) }; })
     .sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy) || a.gx - b.gx);
   const by = new Map(list.map(n => [n.mint, n]));
-  const hw = tw * .43, hh = th * .43;
+  const HW = tw / 2, HH = th / 2;
   const bs = world.selectAll("g.bld").data(list, n => n.mint).join("g")
-    .attr("class", n => { let c = `bld ${n.cls}`; const v = nx(n); if (v !== null) c += v <= -.2 ? " hit" : v >= .2 ? " gain" : ""; if (n.mint === mint) c += " sel"; return c; })
+    .attr("class", n => { let c = "bld" + (n.suburb ? " suburb" : ""); const v = nx(n); if (v !== null) c += v <= -.2 ? " hit" : v >= .2 ? " gain" : ""; if (n.mint === mint) c += " sel"; return c; })
     .attr("transform", n => `translate(${n.x},${n.y})`).attr("tabindex", 0).attr("role", "button")
     .attr("aria-label", n => `${sym(n)}: ${n.in_w} wallets bought it`)
     .on("click", (ev, n) => go(n.mint))
     .call(b => b.append("title").text(n => `${sym(n)}: ${n.in_w} wallets bought it (${pct(n.share)})`))
     .on("keydown", (ev, n) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(n.mint); } });
   const body = bs.append("g").attr("class", "body");
-  body.append("path").attr("class", "l").attr("d", n => poly([[-hw, -n.h], [0, hh - n.h], [0, hh], [-hw, 0]]));
-  body.append("path").attr("class", "r").attr("d", n => poly([[0, hh - n.h], [hw, -n.h], [hw, 0], [0, hh]]));
-  body.append("path").attr("class", "win").attr("d", n => {
+  const col = n => d3.color(risk(n).c), hwO = n => HW * n.s, hhO = n => HH * n.s;
+  body.append("path").attr("class", "l").attr("fill", n => col(n).formatHex()).attr("d", n => { const hw = hwO(n), hh = hhO(n); return poly([[-hw, -n.h], [0, hh - n.h], [0, hh], [-hw, 0]]); });
+  body.append("path").attr("class", "r").attr("fill", n => col(n).darker(.9).formatHex()).attr("d", n => { const hw = hwO(n), hh = hhO(n); return poly([[0, hh - n.h], [hw, -n.h], [hw, 0], [0, hh]]); });
+  body.filter(n => !n.suburb).append("path").attr("class", "win").attr("d", n => { const hw = hwO(n), hh = hhO(n);
     let d = ""; for (let z = 9; z < n.h - 5; z += 9) d += `M${-hw * .86},${-z + hh * .14}L${-hw * .14},${hh * .86 - z}M${hw * .14},${hh * .86 - z}L${hw * .86},${hh * .14 - z}`; return d; });
-  body.append("path").attr("class", "t").attr("d", n => poly([[0, -n.h - hh], [hw, -n.h], [0, hh - n.h], [-hw, -n.h]]));
+  body.append("path").attr("class", "t").attr("fill", n => col(n).brighter(.6).formatHex()).attr("d", n => { const hw = hwO(n), hh = hhO(n); return poly([[0, -n.h - hh], [hw, -n.h], [0, hh - n.h], [-hw, -n.h]]); });
   // the city rises when a day opens
   if (T) body.attr("transform", "scale(1,0.02)").transition().delay(n => 60 + (n.gx + n.gy) * 25).duration(T).ease(d3.easeCubicOut).attr("transform", "scale(1,1)");
-  const roof = bs.append("g").attr("class", "roof").attr("transform", n => `translate(0,${-n.h - hh})`);
+  const roof = bs.filter(n => !n.suburb).append("g").attr("class", "roof").attr("transform", n => `translate(0,${-n.h - hhO(n)})`);
   if (T) roof.style("opacity", 0).transition().delay(n => 60 + (n.gx + n.gy) * 25 + T * .7).duration(T / 2).style("opacity", 1);
   // coin sign above the roof
-  const cr = Math.max(8, Math.min(20, hw * .62));
+  const cr = Math.max(8, Math.min(20, HW * .55));
   roof.append("clipPath").attr("id", n => "k" + n.mint).append("circle").attr("cy", -cr - 4).attr("r", cr);
   roof.append("circle").attr("cy", -cr - 4).attr("r", cr + 1.5).attr("fill", "var(--sky2)").attr("stroke", "var(--line)");
   roof.filter(n => img(n)).append("image").attr("href", n => img(n)).attr("x", -cr).attr("y", -2 * cr - 4).attr("width", 2 * cr).attr("height", 2 * cr)
     .attr("clip-path", n => `url(#k${n.mint})`).attr("preserveAspectRatio", "xMidYMid slice");
   roof.filter(n => !img(n)).append("text").attr("y", -cr - 4).attr("dy", ".35em").attr("text-anchor", "middle").attr("font-size", cr * .8).attr("font-weight", 800).attr("fill", "var(--deep)").text(n => (n.sym || "?").slice(0, 2));
   // props: crane on new coins, smoke from the coins being sold, a flag on crowded young coins, bolt on one-hour fleets
-  roof.filter(n => n.isNew).append("path").attr("class", "crane").attr("d", `M${hw * .6},${hh * .2} V${-cr * 2 - 10} H${-hw * .45} M${-hw * .4},${-cr * 2 - 10} V${-cr * 2}`);
-  const sm = roof.filter(n => n.src).append("g").attr("class", "smoke").attr("transform", `translate(${-hw * .55},${-4})`);
+  roof.filter(n => n.isNew).append("path").attr("class", "crane").attr("d", n => `M${hwO(n) * .6},${hhO(n) * .2} V${-cr * 2 - 10} H${-HW * .45} M${-HW * .4},${-cr * 2 - 10} V${-cr * 2}`);
+  const sm = roof.filter(n => n.src).append("g").attr("class", "smoke").attr("transform", n => `translate(${-hwO(n) * .55},${-4})`);
   sm.selectAll("circle").data([0, 1, 2]).join("circle").attr("r", 4).style("animation-delay", i => `${i * 1.05}s`);
   roof.filter(n => n.rush).append("path").attr("class", "bolt").attr("transform", `translate(${cr + 6},${-cr * 1.6}) scale(.8)`).attr("d", "M2,-11 L-6,2 L-1,2 L-3,11 L6,-2 L1,-2 Z");
   // names on the tallest towers, the selection and its links
   // a selected tower keeps its 8 biggest sources and 8 biggest destinations that stand in this city
-  const onMap = new Set(nodes.map(n => n.mint)), linked = new Set();
+  const onMap = new Set(tops.map(n => n.mint)), linked = new Set();
   const topE = (arr, k) => (arr || []).filter(e => onMap.has(e[k]) && e[k] !== mint).sort((a, b) => b.w - a.w).slice(0, 8);
   const insE = mint ? topE(D.into.get(mint), "s") : [], outsE = mint ? topE(D.from.get(mint), "d") : [];
   for (const e of [...insE, ...outsE]) { linked.add(e.s); linked.add(e.d); }
   const rank = new Map(list.slice().sort((a, b) => size(b) - size(a)).map((n, i) => [n.mint, i]));
   // greedy: the selection and its links first, then by size; a name is drawn only where it has room
-  const boxes = [], want = list.filter(n => n.mint === mint || (mint && linked.has(n.mint)) || rank.get(n.mint) < (W < 600 ? 10 : 24))
+  const boxes = [], want = list.filter(n => !n.suburb).filter(n => n.mint === mint || (mint && linked.has(n.mint)) || rank.get(n.mint) < (W < 600 ? 10 : 24))
     .sort((a, b) => (b.mint === mint) - (a.mint === mint) || (mint ? linked.has(b.mint) - linked.has(a.mint) : 0) || rank.get(a.mint) - rank.get(b.mint));
   const room = new Set();
   for (const n of want) {
-    const w = Math.max(sym(n).length, 9) * 7 + 8, y1 = n.y - n.h - hh - 2 * cr - 36, b = [n.x - w / 2, y1, n.x + w / 2, y1 + 30];
+    const w = Math.max(sym(n).length, 9) * 7 + 8, y1 = n.y - n.h - hhO(n) - 2 * cr - 36, b = [n.x - w / 2, y1, n.x + w / 2, y1 + 30];
     if (boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
     boxes.push(b); room.add(n.mint);
   }
   if (group) room.clear();
   const named = world.append("g").attr("class", "labels").attr("pointer-events", "none").selectAll("g").data(list.filter(n => room.has(n.mint))).join("g")
-    .attr("class", "bld").attr("transform", n => `translate(${n.x},${n.y - n.h - hh})`);
+    .attr("class", "bld").attr("transform", n => `translate(${n.x},${n.y - n.h - hhO(n)})`);
   if (T) named.style("opacity", 0).transition().delay(n => 60 + (n.gx + n.gy) * 25 + T).duration(T / 2).style("opacity", 1);
   named.append("text").attr("class", "csym").attr("text-anchor", "middle").attr("y", -2 * cr - 22).text(n => sym(n));
   named.append("text").attr("class", n => "csub" + (nx(n) === null ? "" : nx(n) >= 0 ? " up" : " down")).attr("text-anchor", "middle").attr("y", -2 * cr - 9)
@@ -761,7 +798,7 @@ function city(g, W, H, mint) {
   // a selected tower: dim the rest, draw who came in (violet) and where its sellers went (teal)
   if (mint) {
     bs.classed("dim", n => n.mint !== mint && !linked.has(n.mint));
-    const top = n => [n.x, n.y - n.h - hh - cr * 2 - 6];
+    const top = n => [n.x, n.y - n.h - hhO(n) - cr * 2 - 6];
     const edges = [...insE.map(e => ({ e, a: by.get(e.s), b: by.get(mint), cls: "in" })), ...outsE.map(e => ({ e, a: by.get(mint), b: by.get(e.d), cls: "out" }))];
     const ew = d3.scaleSqrt().domain([0, d3.max(edges, d => d.e.w) || 1]).range([1.5, 10]);
     const arc = d => { const [x1, y1] = top(d.a), [x2, y2] = top(d.b); return `M${x1},${y1} Q${(x1 + x2) / 2},${Math.min(y1, y2) - 60 - Math.abs(x2 - x1) * .25} ${x2},${y2}`; };
@@ -782,7 +819,7 @@ function float(sel, nodes, [x0, y0, x1, y1], onTick, homePull = .02, pad = 18, d
     for (const d of nodes) { d.vx += Math.sin(t * .6 + d.ph) * drift; d.vy += Math.cos(t * .5 + d.ph * 1.3) * drift; } };
   const sim = live = d3.forceSimulation(nodes).alphaTarget(reduce ? 0 : .02).alphaDecay(.02).velocityDecay(.3)
     .force("hx", d3.forceX(d => d.hx).strength(homePull)).force("hy", d3.forceY(d => d.hy).strength(homePull))
-    .force("c", d3.forceCollide(d => d.r + pad).strength(.7)).force("w", wander)
+    .force("c", d3.forceCollide(d => d.r + (d.ast ? 4 : pad)).strength(.7)).force("w", wander)
     .on("tick", () => { for (const d of nodes) { d.x = Math.max(x0 + d.r, Math.min(x1 - d.r, d.x)); d.y = Math.max(y0 + d.r, Math.min(y1 - d.r, d.y)); }
       sel.attr("transform", d => `translate(${d.x},${d.y})`); onTick(); });
   sel.classed("drag", true)
