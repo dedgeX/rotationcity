@@ -70,6 +70,7 @@ build() {  # rebuild only when the data or the page changed
 }
 
 log "pipeline started"
+build  # serve what we have before the first (slow) collection
 while :; do
   now=$(date -u +%s)
   if collecting; then
