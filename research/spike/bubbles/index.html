@@ -4,16 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bagMig: where memecoin sellers went</title>
-<meta name="claude:search" content="An interactive bubble map of Solana memecoin rotation: each bubble is a coin that sellers of the day's top memecoins bought next, sized by how many wallets bought it. People drag the floating bubbles, open a coin to see where its buyers came from and where its sellers went, and step through days. It looks like a sea of coin pictures, like a bubble chart or flow map.">
+<meta name="claude:search" content="An interactive map of Solana memecoin rotation: each coin that sellers of the day's top memecoins bought next is a planet in a starfield galaxy or a building in an isometric city, sized by how many wallets bought it. People drag floating planets, zoom the city, open a coin to see where its buyers came from and where its sellers went, and play through days while bombs hit the coins that crashed. Like a bubble chart, flow map or city builder view of crypto data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: a trader's instrument, plain-spoken, numbers first.
-   IDEA: a current chart of the sea: coins float, money drifts between them.
-   PICTURE: the floating coin bubbles themselves, the whole stage.
-   COLOUR and TYPE: pale sea by day, night sea by dark; violet = money in, teal = money on, yellow = same-hour rush. Unbounded for names, Figtree for text.
-   LAYOUT: top bar with title, views and search; the sea fills the stage; a side panel reads the selection; a day strip at the bottom. */
+/* VOICE: a trader's instrument, plain-spoken, numbers first, with a game's sense of place.
+   IDEA: two worlds from one dataset: a galaxy where coins are planets and money is comet trails,
+         and a city where coins are towers, districts are coin ages, and bombs hit what crashed.
+   PICTURE: the galaxy or the city fills the stage.
+   COLOUR and TYPE: deep space with red giants, cyan newborns, gold fleets; the city by day or by night
+         with district colours. Unbounded for names, Figtree for text.
+   LAYOUT: top bar with title, map style, views and search; the world fills the stage; a side panel reads the selection; a day strip at the bottom. */
 :root{
   --water:#DCE6EC; --deep:#0F2338; --mist:#5F7587; --inflow:#4B32E0; --outflow:#0E9C83;
   --rush:#FFC23D; --foam:#F6F9FB; --chip:rgba(15,35,56,.08); --line:rgba(15,35,56,.12); --rushbg:#FFF2CC;
@@ -105,6 +107,58 @@ details p{margin:8px 0 0}
 .hist rect{fill:var(--chip)}.hist rect.on{fill:var(--inflow)}.hist rect.cur{stroke:var(--deep);stroke-width:1.5}
 .foot{margin-top:26px;font-size:13px;color:var(--mist)}
 .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mist);font-size:16px}
+/* galaxy: always deep space */
+:root[data-mode="galaxy"]{
+  --water:#060818; --deep:#EAF0FF; --mist:#93A1C6; --inflow:#9D8CFF; --outflow:#4FE3C1;
+  --foam:#0C1030; --chip:rgba(234,240,255,.09); --line:rgba(234,240,255,.13); --rushbg:#33290f;
+  --up:#3DDC84; --down:#FF5C7A; --flat:#7383A8;
+}
+[data-mode="galaxy"] .theme{display:none}
+.mapbox{position:relative;min-height:0}
+#sky{position:absolute;inset:0;width:100%;height:100%;display:none}
+[data-mode="galaxy"] #sky{display:block}
+#map{position:relative;z-index:1}
+[data-mode="galaxy"] .node .ring{stroke:#fff;stroke-opacity:.18}
+[data-mode="galaxy"] .node.top .ring{stroke:#FF8A5C;stroke-opacity:.8}
+.nova line{stroke:var(--down);stroke-width:2;stroke-linecap:round}
+.nova{animation:pulse 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{50%{opacity:.35}}
+.stream{fill:none;stroke-linecap:round;stroke-dasharray:1 16;animation:flow 1.1s linear infinite;pointer-events:none}
+.stream.in{stroke:#fff;stroke-opacity:.75}.stream.out{stroke:#B9FFF0;stroke-opacity:.8}
+@keyframes flow{to{stroke-dashoffset:-17}}
+.modes{display:inline-flex;background:var(--chip);border-radius:999px;padding:3px}
+.modes button{border:0;background:none;border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px;min-height:32px}
+.modes button[aria-pressed="true"]{background:var(--deep);color:var(--foam);font-weight:700}
+/* city: sky by day or night, district colours, lit windows at night */
+:root{--sky1:#BFDDF2;--sky2:#EEF5FA;--ground:#B9C7D2;--plot:#D3DEE6;--win:rgba(255,255,255,.75);--label:#24394D}
+:root[data-theme="dark"]{--sky1:#060B1A;--sky2:#14213B;--ground:#1A2438;--plot:#24314B;--win:#FFD978;--label:#C9D6E6}
+[data-mode="city"] .mapbox{background:linear-gradient(var(--sky1),var(--sky2))}
+.asphalt{fill:var(--ground)}.plot{fill:var(--plot)}
+.dlabel{font:700 13px Figtree,sans-serif;fill:var(--label);paint-order:stroke;stroke:var(--plot);stroke-width:4px}
+.dlabel .dsub{font-weight:400;fill:var(--mist)}
+.bld{cursor:pointer}.bld:focus{outline:none}
+.bld .t{fill:var(--bt)}.bld .l{fill:var(--bl)}.bld .r{fill:var(--br)}
+.bld .win{fill:none;stroke:var(--win);stroke-width:2;stroke-dasharray:3 3}
+.bld:hover .t,.bld:focus-visible .t,.bld.sel .t{stroke:var(--deep);stroke-width:2}
+.bld .csym{font:700 12px Figtree,sans-serif;fill:var(--deep);paint-order:stroke;stroke:var(--sky2);stroke-width:4px}
+.bld .csub{font-size:11px;fill:var(--mist);paint-order:stroke;stroke:var(--sky2);stroke-width:4px}
+.bld .csub.up{fill:var(--up)}.bld .csub.down{fill:var(--down)}
+.bld.dim{opacity:.22}
+.d-launch{--bt:#FF9DBB;--bl:#E25E86;--br:#A53A5F}
+.d-fresh{--bt:#FFD08A;--bl:#E8A048;--br:#AD6E22}
+.d-mid{--bt:#93E6D3;--bl:#3FB69C;--br:#217F6C}
+.d-old{--bt:#B3C0FF;--bl:#7484E2;--br:#4855AB}
+.d-fam{--bt:#D4B8FF;--bl:#9F7BE6;--br:#6C4BAE}
+.bld.hit .t{fill:var(--down)}
+.bld.gain .t{fill:var(--up)}
+.smoke circle{fill:#9AA6B2;opacity:0;animation:smoke 3.2s ease-out infinite}
+@keyframes smoke{0%{opacity:.7;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(6px,-34px) scale(1.8)}}
+.smoke circle{transform-box:fill-box;transform-origin:center}
+.crane{stroke:var(--rush);stroke-width:1.5;fill:none;opacity:.9}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.flag{fill:var(--rush);stroke:var(--deep);stroke-width:1}
+.arc{fill:none;stroke-linecap:round;opacity:.85}.arc.in{stroke:var(--inflow)}.arc.out{stroke:var(--outflow)}
+@media (prefers-reduced-motion:reduce){.stream,.nova,.smoke circle{animation:none}.smoke circle{opacity:.5}}
 @media (max-width:900px){
   body{overflow:auto}
   .app{grid-template-columns:1fr;grid-template-rows:88vh auto;height:auto}
@@ -132,6 +186,9 @@ details p{margin:8px 0 0}
     <div class="top">
       <div class="row">
         <h1>Where memecoin sellers went</h1>
+        <div class="modes" id="modes" role="group" aria-label="Map style">
+          <button type="button" data-m="galaxy">Galaxy</button><button type="button" data-m="city">City</button>
+        </div>
         <button class="theme" id="theme" type="button"></button>
       </div>
       <p class="lede" id="lede">Loading the day's flows…</p>
@@ -146,8 +203,9 @@ details p{margin:8px 0 0}
       </div>
       <nav class="trail" id="trail" aria-label="Path"></nav>
     </div>
-    <div style="position:relative;min-height:0">
-      <svg id="map" role="img" aria-label="Bubble map of where wallets moved"></svg>
+    <div class="mapbox" id="mapbox">
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <svg id="map" role="img" aria-label="Map of where wallets moved"></svg>
       <div class="loading" id="loading">Loading…</div>
       <div class="days" id="days" role="group" aria-label="Day"></div>
       <div class="legend" id="legend"></div>
@@ -178,6 +236,57 @@ function setTheme(t) {
 }
 setTheme(store.get("bagmig-theme") || document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 themeBtn.onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; store.set("bagmig-theme", t); setTheme(t); };
+
+// ---------- map style: galaxy or city ----------
+let mode = store.get("bagmig-mode") === "city" ? "city" : "galaxy", cityZ = d3.zoomIdentity, world = null;
+function setMode(m) {
+  mode = m; document.documentElement.dataset.mode = m; store.set("bagmig-mode", m);
+  d3.selectAll("#modes button").attr("aria-pressed", function () { return this.dataset.m === m; });
+  if (m === "city") svg.call(zoom); else svg.on(".zoom", null);
+  sky();
+}
+const zoom = d3.zoom().scaleExtent([.7, 5]).filter(ev => !ev.button && !(ev.type === "dblclick"))
+  .on("zoom", ev => { cityZ = ev.transform; if (world) world.attr("transform", cityZ); });
+d3.selectAll("#modes button").on("click", function () { if (this.dataset.m !== mode) { setMode(this.dataset.m); if (D) { render(cur(), true); legend(); } } });
+
+// planet shading and glows, defined once
+{
+  const defs = svg.append("defs");
+  const sh = defs.append("radialGradient").attr("id", "shade").attr("cx", "34%").attr("cy", "30%").attr("r", "75%");
+  sh.append("stop").attr("offset", "0%").attr("stop-color", "#fff").attr("stop-opacity", .28);
+  sh.append("stop").attr("offset", "45%").attr("stop-color", "#fff").attr("stop-opacity", 0);
+  sh.append("stop").attr("offset", "100%").attr("stop-color", "#000").attr("stop-opacity", .7);
+  for (const [k, c] of Object.entries({ blue: "#5B8CFF", red: "#FF5A3C", cyan: "#4DF0FF", gold: "#FFC23D", green: "#3DDC84" })) {
+    const g = defs.append("radialGradient").attr("id", "halo-" + k);
+    g.append("stop").attr("offset", "55%").attr("stop-color", c).attr("stop-opacity", .55);
+    g.append("stop").attr("offset", "100%").attr("stop-color", c).attr("stop-opacity", 0);
+  }
+}
+
+// starfield behind the galaxy; twinkles unless reduced motion is on
+const skyEl = document.getElementById("sky");
+let stars = [], skyRaf = null;
+function sky() {
+  if (skyRaf) cancelAnimationFrame(skyRaf); skyRaf = null;
+  if (mode !== "galaxy") return;
+  const W = skyEl.clientWidth, H = skyEl.clientHeight, dpr = devicePixelRatio || 1;
+  if (!W || !H) return;
+  skyEl.width = W * dpr; skyEl.height = H * dpr;
+  const c = skyEl.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const rnd = d3.randomLcg(7);
+  stars = d3.range(Math.round(W * H / 2600)).map(() => ({ x: rnd() * W, y: rnd() * H, r: rnd() ** 3 * 1.6 + .3, p: rnd() * 6.3, s: .4 + rnd() * 1.4 }));
+  const neb = [[.22, .3, "rgba(120,80,255,.16)"], [.78, .62, "rgba(30,190,220,.12)"], [.55, .1, "rgba(255,90,140,.08)"]];
+  const draw = t => {
+    c.clearRect(0, 0, W, H);
+    for (const [x, y, col] of neb) { const g = c.createRadialGradient(x * W, y * H, 0, x * W, y * H, Math.max(W, H) * .45);
+      g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+    for (const st of stars) { c.globalAlpha = reduce ? .8 : .45 + .55 * Math.abs(Math.sin(t / 1000 * st.s + st.p));
+      c.fillStyle = "#fff"; c.beginPath(); c.arc(st.x, st.y, st.r, 0, 6.283); c.fill(); }
+    c.globalAlpha = 1;
+    if (!reduce) skyRaf = requestAnimationFrame(draw);
+  };
+  draw(0);
+}
 
 // ---------- data ----------
 const getJSON = f => fetch(f).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -222,14 +331,14 @@ function prep(day, meta, prev) {
   build();
   OUT = (await getJSON("outcomes.json")) || {};
   document.getElementById("loading").remove();
-  drawLenses(); drawDays(); setDay(DAYS.length - 1);
+  setMode(mode); drawLenses(); drawDays(); setDay(DAYS.length - 1);
   const idx = await getJSON("img/img_index.json");  // pictures arrive after the first paint
   if (idx) {  // all chunks in parallel; redraw every few chunks so pictures fill in as they land
     let done = 0;
     await Promise.all(Object.keys(idx).map(f => getJSON("img/" + f).then(c => { Object.assign(IMG, c || {}); if (++done % 8 === 0) render(cur(), true); })));
     render(cur(), true);
   }
-  addEventListener("resize", () => render(cur(), true));
+  addEventListener("resize", () => { sky(); render(cur(), true); });
   addEventListener("keydown", ev => {
     if (ev.target.closest && ev.target.closest("input")) return;
     if (ev.key === "ArrowLeft" && di > 0) setDay(di - 1);
@@ -363,6 +472,21 @@ function drawTrail() {
 
 function legend() {
   const L = d3.select("#legend").html("");
+  if (mode === "city") {
+    L.append("div").append("b").text("Height = " + LENSES.find(l => l.k === lens).tip.replace(/^Size = /, "").toLowerCase());
+    if (lens === "copy") L.append("div").text("Each block is one name shared by several coins.");
+    else L.append("div").attr("class", "key").html(DIST.map(t => `<span><i style="background:${{ launch: "#E25E86", fresh: "#E8A048", mid: "#3FB69C", old: "#7484E2" }[t.k]}"></i>${t.label}: ${t.sub}</span>`).join(""));
+    L.append("div").text("Crane: launched in the last 24 hours. Smoke: one of the coins being sold. Bolt: most buyers came within one hour.");
+    L.append("div").text("Scroll or pinch to zoom, drag to move. Click a tower to see where its buyers came from.");
+    if (showNext) L.append("div").html(`<span class="sw" style="border-color:var(--up)"></span>green roof: up 20%+ the next day<br><span class="sw" style="border-color:var(--down)"></span>red roof: down 20%+`);
+    return;
+  }
+  if (mode === "galaxy") {
+    L.append("div").append("b").text(LENSES.find(l => l.k === lens).tip);
+    L.append("div").text("Red giant: a coin being sold. Cyan glow: launched in the last 24 hours. Gold glow: most buyers came within one hour. Ringed planet: 3 or more coins share its name (×2: two do).");
+    if (showNext) L.append("div").html(`<span class="sw" style="border-color:var(--up)"></span>green glow: up 20%+ the next day<br><span class="sw" style="border-color:var(--down)"></span>burst: down 20%+`);
+    return;
+  }
   L.append("div").append("b").text(LENSES.find(l => l.k === lens).tip);
   L.append("div").html(`<svg width="14" height="14" viewBox="-7 -12 14 24" style="vertical-align:-2px;margin-right:6px"><path class="bolt" d="M2,-11 L-6,2 L-1,2 L-3,11 L6,-2 L1,-2 Z"/></svg>most buyers came within one hour`);
   L.append("div").text("NEW: launched in the last 24 hours. ×3: three coins share this name. Dashed ring: one of the coins being sold.");
@@ -381,13 +505,32 @@ function bubble(sel, r) {
     .on("keydown", (ev, d) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(d.mint); } });
   sel.selectAll("*").remove();
   const id = d => "c" + d.mint + (d.center ? "x" : "");
+  const gal = mode === "galaxy", nx = d => { const o = showNext && outcome(d.mint); return o && o.next !== null ? o.next : null; };
+  const ringArc = (d, front) => { const rx = r(d) * 1.38, ry = r(d) * .3; return front ? `M${rx},0 A${rx},${ry} 0 0 1 ${-rx},0` : `M${-rx},0 A${rx},${ry} 0 0 1 ${rx},0`; };
+  if (gal) {
+    sel.append("circle").attr("class", "halo").attr("r", d => r(d) * 1.5).attr("pointer-events", "none").attr("fill", d => {
+      const n = nx(d); if (n !== null && n >= .2) return "url(#halo-green)";
+      return `url(#halo-${d.src ? "red" : d.isNew ? "cyan" : d.rush ? "gold" : "blue"})`; });
+    sel.filter(d => d.famSize >= 3 && !d.center).append("path").attr("d", d => ringArc(d, false)).attr("transform", "rotate(-18)")
+      .attr("fill", "none").attr("stroke", "#CDBBFF").attr("stroke-opacity", .55).attr("stroke-width", d => Math.max(1.5, r(d) / 16));
+  }
   sel.append("clipPath").attr("id", id).append("circle").attr("r", d => r(d));
-  sel.append("circle").attr("r", d => r(d)).attr("fill", d => d3.interpolateRgb("#9FB4C4", "#6E879B")((d.mint.charCodeAt(3) % 10) / 10));
+  sel.append("circle").attr("r", d => r(d)).attr("fill", d => gal ? d3.interpolateRgb("#3A4A8C", "#6B3A8C")((d.mint.charCodeAt(3) % 10) / 10)
+    : d3.interpolateRgb("#9FB4C4", "#6E879B")((d.mint.charCodeAt(3) % 10) / 10));
   sel.filter(d => !img(d)).append("text").attr("text-anchor", "middle").attr("dy", ".35em")
     .attr("font-size", d => r(d) * .62).attr("font-weight", 800).attr("font-family", "Unbounded").attr("fill", "#F6F9FB").text(d => (d.sym || "?").slice(0, 2));
   sel.filter(d => img(d)).append("image").attr("href", d => img(d))
     .attr("x", d => -r(d)).attr("y", d => -r(d)).attr("width", d => 2 * r(d)).attr("height", d => 2 * r(d))
     .attr("clip-path", d => `url(#${id(d)})`).attr("preserveAspectRatio", "xMidYMid slice");
+  if (gal) {
+    sel.append("circle").attr("r", d => r(d)).attr("fill", "url(#shade)").attr("pointer-events", "none");
+    sel.filter(d => d.famSize >= 3 && !d.center).append("path").attr("d", d => ringArc(d, true)).attr("transform", "rotate(-18)")
+      .attr("fill", "none").attr("stroke", "#CDBBFF").attr("stroke-opacity", .9).attr("stroke-width", d => Math.max(1.5, r(d) / 16)).attr("pointer-events", "none");
+    const nova = sel.filter(d => { const n = nx(d); return n !== null && n <= -.2; }).append("g").attr("class", "nova").attr("pointer-events", "none");
+    nova.selectAll("line").data(d => d3.range(12).map(i => ({ a: i * Math.PI / 6, r: r(d), k: i % 2 ? 1.28 : 1.45 }))).join("line")
+      .attr("x1", q => Math.cos(q.a) * q.r * 1.08).attr("y1", q => Math.sin(q.a) * q.r * 1.08)
+      .attr("x2", q => Math.cos(q.a) * q.r * q.k).attr("y2", q => Math.sin(q.a) * q.r * q.k);
+  }
   sel.append("circle").attr("class", "ring").attr("r", d => r(d));
   sel.filter(d => r(d) >= 14 || d.center || d.e).append("text").attr("class", "sym").attr("text-anchor", "middle").attr("y", d => r(d) + 15)
     .attr("font-size", d => Math.max(12, Math.min(17, r(d) / 3))).text(d => sym(d));
@@ -395,7 +538,7 @@ function bubble(sel, r) {
   sel.filter(d => d.rush).append("path").attr("class", "bolt")
     .attr("transform", d => `translate(${r(d) * .66},${-r(d) * .8}) scale(${Math.max(.8, Math.min(1.5, r(d) / 40))})`)
     .attr("d", "M2,-11 L-6,2 L-1,2 L-3,11 L6,-2 L1,-2 Z");
-  const fb = sel.filter(d => d.famSize && !d.center).append("g").attr("transform", d => `translate(${-r(d) * .7},${r(d) * .72})`);
+  const fb = sel.filter(d => d.famSize && !d.center && !(gal && d.famSize >= 3)).append("g").attr("transform", d => `translate(${-r(d) * .7},${r(d) * .72})`);
   fb.append("circle").attr("r", 10).attr("fill", "var(--foam)").attr("stroke", "var(--deep)").attr("stroke-width", 1);
   fb.append("text").attr("text-anchor", "middle").attr("dy", "4").attr("font-size", 10).attr("font-weight", 700).attr("fill", "var(--deep)").text(d => "×" + d.famSize);
   const nw = sel.filter(d => d.isNew).append("g").attr("transform", d => `translate(${-r(d) * .72},${-r(d) * .78})`);
@@ -424,6 +567,8 @@ function render(mint, instant) {
   const g = svg.append("g").attr("class", "layer").style("opacity", 0);
   g.transition().delay(t / 3).duration(t).style("opacity", 1);
   const isFocus = !!(mint && D.by[mint]);
+  world = null;
+  if (mode === "city" && city(g, W, H, isFocus ? mint : null)) { d3.select("#legend").style("display", null); return; }
   d3.select("#legend").style("display", isFocus ? "none" : null);
   isFocus ? focus(g, mint, W, H) : overview(g, W, H);
 }
@@ -496,7 +641,9 @@ function focus(g, mint, W, H) {
   const ln = side(L, "s"), rn = side(Rr, "d");
   const links = [...ln.map(n => ({ a: n, b: center, cls: "in", e: n.e })), ...rn.map(n => ({ a: center, b: n, cls: "out", e: n.e }))];
   const path = g.selectAll("path.link").data(links).join("path").attr("class", d => `link ${d.cls}` + (d.e.pile ? " pile" : "")).attr("stroke-width", d => ew(d.e.w));
-  const drawLinks = () => path.attr("d", d => d.cls === "in" ? curve(d.a.x, d.a.y, d.b.x - d.b.r, d.b.y) : curve(d.a.x + d.a.r, d.a.y, d.b.x, d.b.y));
+  const stream = g.selectAll("path.stream").data(links).join("path").attr("class", d => `stream ${d.cls}`).attr("stroke-width", d => Math.max(2.5, ew(d.e.w) * .45));
+  const linkD = d => d.cls === "in" ? curve(d.a.x, d.a.y, d.b.x - d.b.r, d.b.y) : curve(d.a.x + d.a.r, d.a.y, d.b.x, d.b.y);
+  const drawLinks = () => { path.attr("d", linkD); stream.attr("d", linkD); };
   if (ins.length) g.append("text").attr("class", "colhead").attr("x", colL).attr("y", 18).attr("text-anchor", "middle").text("Sold this first");
   if (outs.length) g.append("text").attr("class", "colhead").attr("x", colR).attr("y", 18).attr("text-anchor", "middle").text("Then bought");
   const all = [...ln, ...rn, center];
@@ -505,6 +652,126 @@ function focus(g, mint, W, H) {
   float(sel, all, [10, 24, W - 10, H - 96], drawLinks, .25, 14, .015);
   if (!ins.length && !outs.length)
     g.append("text").attr("class", "empty").attr("x", cx).attr("y", cy + centerR + 60).attr("text-anchor", "middle").text("Its buyers came from many coins, none with 2 or more wallets.");
+}
+
+// ---------- city ----------
+const DIST = [
+  { k: "launch", label: "Launch district", sub: "under 24 hours old", test: a => a !== null && a < 24 },
+  { k: "fresh", label: "Fresh blocks", sub: "1 to 3 days old", test: a => a !== null && a < 72 },
+  { k: "mid", label: "Midtown", sub: "3 to 30 days old", test: a => a !== null && a < 720 },
+  { k: "old", label: "Old town", sub: "a month or older", test: () => true },
+];
+function city(g, W, H, mint) {
+  const { nodes, size, empty, group } = pick(W);
+  if (!nodes.length) { g.append("text").attr("class", "empty").attr("x", W / 2).attr("y", H / 2.4).attr("text-anchor", "middle").text(empty); return true; }
+  if (mint && !nodes.some(n => n.mint === mint)) return false;  // not on this skyline: fall back to the flow view
+  // blocks: districts by age, or one block per copycat name
+  let blocks = group
+    ? d3.groups(nodes, n => n.famKey).map(([k, v]) => ({ label: `$${v[0].sym}`, sub: `${v[0].famSize} coins share the name`, cls: "d-fam", nodes: v }))
+    : DIST.map(t => ({ label: t.label, sub: t.sub, cls: "d-" + t.k, nodes: [] }));
+  if (!group) { nodes.forEach(n => blocks[DIST.findIndex(t => t.test(n.age))].nodes.push(n)); blocks = blocks.filter(b => b.nodes.length); }
+  blocks.forEach(b => { b.nodes.sort((a, c) => size(c) - size(a)); b.side = Math.ceil(Math.sqrt(b.nodes.length)); });
+  // block grid: each column as wide as its widest block, each row as deep as its deepest
+  const bc = Math.ceil(Math.sqrt(blocks.length)), br = Math.ceil(blocks.length / bc);
+  const colW = d3.range(bc).map(c => d3.max(blocks.filter((b, i) => i % bc === c), b => b.side) || 0);
+  const rowH = d3.range(br).map(r => d3.max(blocks.filter((b, i) => Math.floor(i / bc) === r), b => b.side) || 0);
+  const at = (arr, k) => d3.sum(arr.slice(0, k)) + k;
+  blocks.forEach((b, i) => {
+    b.gx = at(colW, i % bc); b.gy = at(rowH, Math.floor(i / bc)); b.S = b.side;
+    const cells = []; for (let i = 0; i < b.side; i++) for (let j = 0; j < b.side; j++) cells.push([i, j]);
+    cells.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]) || Math.abs(p[0] - p[1]) - Math.abs(q[0] - q[1]));  // tallest at the back
+    b.nodes.forEach((n, k) => { n.gx = b.gx + cells[k][0]; n.gy = b.gy + cells[k][1]; n.cls = b.cls; });
+  });
+  const GX = d3.sum(colW) + bc - 1, GY = d3.sum(rowH) + br - 1;
+  const maxH = Math.max(60, Math.min(H * .3, 220));
+  const tw = Math.min(120, 2 * (W - 40) / (GX + GY), 4 * (H - 120 - maxH) / (GX + GY)), th = tw / 2;
+  const ox = W / 2 - (GX - GY) * tw / 4, oy = maxH + 46;
+  const P = (gx, gy) => [ox + (gx - gy) * tw / 2, oy + (gx + gy) * th / 2];
+  const maxS = d3.max(nodes, size) || 1;
+  const hOf = n => 10 + (maxH - 10) * Math.sqrt(Math.max(0, size(n)) / maxS);
+  world = g.append("g").attr("class", "world").attr("transform", cityZ);
+  // ground, plots, district names
+  const poly = pts => "M" + pts.map(p => p.join(",")).join("L") + "Z";
+  world.append("path").attr("class", "asphalt").attr("d", poly([P(-.6, -.6), P(GX + .6, -.6), P(GX + .6, GY + .6), P(-.6, GY + .6)]));
+  world.selectAll("path.plot").data(blocks).join("path").attr("class", "plot")
+    .attr("d", b => poly([P(b.gx - .1, b.gy - .1), P(b.gx + b.S + .1, b.gy - .1), P(b.gx + b.S + .1, b.gy + b.S + .1), P(b.gx - .1, b.gy + b.S + .1)]));
+  // towers, back to front
+  const nx = n => { const o = showNext && outcome(n.mint); return o && o.next !== null ? o.next : null; };
+  const list = nodes.map(n => { const [x, y] = P(n.gx + .5, n.gy + .5); return { ...n, x, y, h: hOf(n) }; })
+    .sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy) || a.gx - b.gx);
+  const by = new Map(list.map(n => [n.mint, n]));
+  const hw = tw * .43, hh = th * .43;
+  const bs = world.selectAll("g.bld").data(list, n => n.mint).join("g")
+    .attr("class", n => { let c = `bld ${n.cls}`; const v = nx(n); if (v !== null) c += v <= -.2 ? " hit" : v >= .2 ? " gain" : ""; if (n.mint === mint) c += " sel"; return c; })
+    .attr("transform", n => `translate(${n.x},${n.y})`).attr("tabindex", 0).attr("role", "button")
+    .attr("aria-label", n => `${sym(n)}: ${n.in_w} wallets bought it`)
+    .on("click", (ev, n) => go(n.mint))
+    .call(b => b.append("title").text(n => `${sym(n)}: ${n.in_w} wallets bought it (${pct(n.share)})`))
+    .on("keydown", (ev, n) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(n.mint); } });
+  const body = bs.append("g").attr("class", "body");
+  body.append("path").attr("class", "l").attr("d", n => poly([[-hw, -n.h], [0, hh - n.h], [0, hh], [-hw, 0]]));
+  body.append("path").attr("class", "r").attr("d", n => poly([[0, hh - n.h], [hw, -n.h], [hw, 0], [0, hh]]));
+  body.append("path").attr("class", "win").attr("d", n => {
+    let d = ""; for (let z = 9; z < n.h - 5; z += 9) d += `M${-hw * .86},${-z + hh * .14}L${-hw * .14},${hh * .86 - z}M${hw * .14},${hh * .86 - z}L${hw * .86},${hh * .14 - z}`; return d; });
+  body.append("path").attr("class", "t").attr("d", n => poly([[0, -n.h - hh], [hw, -n.h], [0, hh - n.h], [-hw, -n.h]]));
+  // the city rises when a day opens
+  if (T) body.attr("transform", "scale(1,0.02)").transition().delay(n => 60 + (n.gx + n.gy) * 25).duration(T).ease(d3.easeCubicOut).attr("transform", "scale(1,1)");
+  const roof = bs.append("g").attr("class", "roof").attr("transform", n => `translate(0,${-n.h - hh})`);
+  if (T) roof.style("opacity", 0).transition().delay(n => 60 + (n.gx + n.gy) * 25 + T * .7).duration(T / 2).style("opacity", 1);
+  // coin sign above the roof
+  const cr = Math.max(8, Math.min(20, hw * .62));
+  roof.append("clipPath").attr("id", n => "k" + n.mint).append("circle").attr("cy", -cr - 4).attr("r", cr);
+  roof.append("circle").attr("cy", -cr - 4).attr("r", cr + 1.5).attr("fill", "var(--sky2)").attr("stroke", "var(--line)");
+  roof.filter(n => img(n)).append("image").attr("href", n => img(n)).attr("x", -cr).attr("y", -2 * cr - 4).attr("width", 2 * cr).attr("height", 2 * cr)
+    .attr("clip-path", n => `url(#k${n.mint})`).attr("preserveAspectRatio", "xMidYMid slice");
+  roof.filter(n => !img(n)).append("text").attr("y", -cr - 4).attr("dy", ".35em").attr("text-anchor", "middle").attr("font-size", cr * .8).attr("font-weight", 800).attr("fill", "var(--deep)").text(n => (n.sym || "?").slice(0, 2));
+  // props: crane on new coins, smoke from the coins being sold, a flag on crowded young coins, bolt on one-hour fleets
+  roof.filter(n => n.isNew).append("path").attr("class", "crane").attr("d", `M${hw * .6},${hh * .2} V${-cr * 2 - 10} H${-hw * .45} M${-hw * .4},${-cr * 2 - 10} V${-cr * 2}`);
+  const sm = roof.filter(n => n.src).append("g").attr("class", "smoke").attr("transform", `translate(${-hw * .55},${-4})`);
+  sm.selectAll("circle").data([0, 1, 2]).join("circle").attr("r", 4).style("animation-delay", i => `${i * 1.05}s`);
+  roof.filter(n => n.rush).append("path").attr("class", "bolt").attr("transform", `translate(${cr + 6},${-cr * 1.6}) scale(.8)`).attr("d", "M2,-11 L-6,2 L-1,2 L-3,11 L6,-2 L1,-2 Z");
+  // names on the tallest towers, the selection and its links
+  // a selected tower keeps its 8 biggest sources and 8 biggest destinations that stand in this city
+  const onMap = new Set(nodes.map(n => n.mint)), linked = new Set();
+  const topE = (arr, k) => (arr || []).filter(e => onMap.has(e[k]) && e[k] !== mint).sort((a, b) => b.w - a.w).slice(0, 8);
+  const insE = mint ? topE(D.into.get(mint), "s") : [], outsE = mint ? topE(D.from.get(mint), "d") : [];
+  for (const e of [...insE, ...outsE]) { linked.add(e.s); linked.add(e.d); }
+  const rank = new Map(list.slice().sort((a, b) => size(b) - size(a)).map((n, i) => [n.mint, i]));
+  // greedy: the selection and its links first, then by size; a name is drawn only where it has room
+  const boxes = [], want = list.filter(n => n.mint === mint || (mint && linked.has(n.mint)) || rank.get(n.mint) < (W < 600 ? 10 : 24))
+    .sort((a, b) => (b.mint === mint) - (a.mint === mint) || (mint ? linked.has(b.mint) - linked.has(a.mint) : 0) || rank.get(a.mint) - rank.get(b.mint));
+  const room = new Set();
+  for (const n of want) {
+    const w = Math.max(sym(n).length, 9) * 7 + 8, y1 = n.y - n.h - hh - 2 * cr - 36, b = [n.x - w / 2, y1, n.x + w / 2, y1 + 30];
+    if (boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
+    boxes.push(b); room.add(n.mint);
+  }
+  if (group) room.clear();
+  const named = world.append("g").attr("class", "labels").attr("pointer-events", "none").selectAll("g").data(list.filter(n => room.has(n.mint))).join("g")
+    .attr("class", "bld").attr("transform", n => `translate(${n.x},${n.y - n.h - hh})`);
+  if (T) named.style("opacity", 0).transition().delay(n => 60 + (n.gx + n.gy) * 25 + T).duration(T / 2).style("opacity", 1);
+  named.append("text").attr("class", "csym").attr("text-anchor", "middle").attr("y", -2 * cr - 22).text(n => sym(n));
+  named.append("text").attr("class", n => "csub" + (nx(n) === null ? "" : nx(n) >= 0 ? " up" : " down")).attr("text-anchor", "middle").attr("y", -2 * cr - 9)
+    .text(n => { const v = nx(n); return v !== null ? `${ret(v)} next day` : sub(n); });
+  // copycat blocks: one name per block, floating over its tallest tower
+  if (group) world.append("g").attr("class", "labels").selectAll("text").data(blocks).join("text").attr("class", "dlabel").attr("text-anchor", "middle")
+    .attr("x", b => P(b.gx + b.S / 2, b.gy + b.S / 2)[0])
+    .attr("y", b => P(b.gx, b.gy)[1] - hOf(b.nodes[0]) - 2 * cr - 18)
+    .call(t => { t.append("tspan").text(b => b.label); t.append("tspan").attr("class", "dsub").attr("dx", 6).text(b => b.sub); });
+  // a selected tower: dim the rest, draw who came in (violet) and where its sellers went (teal)
+  if (mint) {
+    bs.classed("dim", n => n.mint !== mint && !linked.has(n.mint));
+    const top = n => [n.x, n.y - n.h - hh - cr * 2 - 6];
+    const edges = [...insE.map(e => ({ e, a: by.get(e.s), b: by.get(mint), cls: "in" })), ...outsE.map(e => ({ e, a: by.get(mint), b: by.get(e.d), cls: "out" }))];
+    const ew = d3.scaleSqrt().domain([0, d3.max(edges, d => d.e.w) || 1]).range([1.5, 10]);
+    const arc = d => { const [x1, y1] = top(d.a), [x2, y2] = top(d.b); return `M${x1},${y1} Q${(x1 + x2) / 2},${Math.min(y1, y2) - 60 - Math.abs(x2 - x1) * .25} ${x2},${y2}`; };
+    world.selectAll("path.arc").data(edges).join("path").attr("class", d => "arc " + d.cls).attr("stroke-width", d => ew(d.e.w)).attr("d", arc)
+      .append("title").text(d => `${d.e.w} wallets: ${sym(d.a)} to ${sym(d.b)}`);
+    world.selectAll("path.stream").data(edges).join("path").attr("class", d => "stream " + d.cls).attr("stroke-width", d => Math.max(2.5, ew(d.e.w) * .6)).attr("d", arc);
+    world.select(".bld.sel").raise();
+  }
+  world.select("g.labels").raise();
+  return true;
 }
 
 function float(sel, nodes, [x0, y0, x1, y1], onTick, homePull = .02, pad = 18, drift = .03) {
