@@ -1119,7 +1119,7 @@ function nextSummary(p) {
   q.append("span").text("The day after, the 10 most-bought coins moved a median "); el(q, "b", a.m >= 0 ? "up" : "down", ret(a.m));
   q.append("span").text(` (${a.up} of ${a.n} up)`);
   if (b) { q.append("span").text("; the other picks "); el(q, "b", b.m >= 0 ? "up" : "down", ret(b.m)); q.append("span").text(` (${b.up} of ${b.n} up)`); }
-  q.append("span").text(". One day is noise; the notes pool every day.");
+  q.append("span").text(". One day is noise; the block above pools every day.");
 }
 
 function history(p, mint) {
