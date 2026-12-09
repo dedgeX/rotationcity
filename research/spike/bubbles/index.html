@@ -82,6 +82,12 @@ button,input{font:inherit;color:inherit}
 .hidebtn:hover{color:var(--deep);background:var(--chip)}
 #panelShow{position:absolute;right:66px;top:12px;z-index:3;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--foam);color:var(--deep);padding:0 14px;font-size:14px;font-weight:700;cursor:pointer;display:none}
 .app.nopanel #panelShow{display:block}
+.card{position:absolute;left:24px;top:16px;z-index:2;pointer-events:none;opacity:0;display:grid;gap:4px;max-width:min(520px,70%)}
+.card b{font:800 clamp(34px,5vw,64px)/1 Unbounded,sans-serif;letter-spacing:-.02em;color:var(--deep);text-shadow:0 2px 18px var(--water)}
+.card span{font-size:16px;font-weight:500;color:var(--deep);text-shadow:0 1px 10px var(--water)}
+.days.playing button.day[aria-pressed="true"] .tick{position:relative;overflow:hidden}
+.days.playing button.day[aria-pressed="true"] .tick::after{content:"";position:absolute;inset:0;background:var(--rush);transform-origin:bottom;animation:fill 4.6s linear forwards}
+@keyframes fill{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .legend .lhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .legend .lmin{border:0;background:none;color:var(--mist);cursor:pointer;font-size:12px;padding:0 0 0 6px;white-space:nowrap}
 .legend .lmin:hover{color:var(--deep);text-decoration:underline}
@@ -225,6 +231,7 @@ details p{margin:8px 0 0}
         <button type="button" id="zreset" aria-label="Reset zoom" title="Reset zoom (0)">⟲</button>
       </div>
       <div class="days" id="days" role="group" aria-label="Day"></div>
+      <div class="card" id="card" aria-live="polite"><b></b><span></span></div>
       <div class="legend" id="legend"></div>
       <button type="button" id="panelShow" aria-controls="panel" title="Show the details panel">Details</button>
     </div>
@@ -242,6 +249,9 @@ const ret = v => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(0) + "%";
 const svg = d3.select("#map"), box = svg.node().parentNode;
 let D, DAYS = [], RAW = [], di = 0, trail = [], playing = null, lens = "most", showNext = false, organic = false, live = null;
 let IMG = {}, OUT = {}, STEADY = new Map();
+// day-to-day morph: where each tower stood on the last city drawn; set by setDay so a new day grows out of the old one
+let PREV = new Map(), morphNext = false;
+const TM = reduce ? 0 : 1500, STEP = 4600;  // morph length; time per day when playing
 const pos = new Map();  // where each coin's bubble sits, kept across days and views
 
 // ---------- theme ----------
@@ -276,7 +286,7 @@ function setMode(m) {
 // zoom and pan for both worlds: wheel, two-finger pinch (one finger keeps scrolling the page), buttons and keys
 const zoom = d3.zoom().scaleExtent([.6, 6])
   .filter(ev => ev.type === "touchstart" ? ev.touches.length > 1 : !ev.button && ev.type !== "dblclick")
-  .on("zoom", ev => { zT = ev.transform; if (!layer) return; layer.attr("transform", zT);
+  .on("zoom", ev => { zT = ev.transform; if (!layer) return; svg.selectAll("g.layer").attr("transform", zT);
     layer.selectAll("g.tag").attr("transform", n => `translate(${n.lx},${n.ly}) scale(${1 / zT.k})`); });
 svg.call(zoom).style("touch-action", "pan-y");
 const zoomBy = k => svg.transition().duration(reduce ? 0 : 280).call(zoom.scaleBy, k);
@@ -469,7 +479,9 @@ function setDay(i) {
   d3.select("#coins").selectAll("option").data(D.list.filter(n => n.in_w >= 2 || n.src), n => n.mint).join("option")
     .attr("value", n => sym(n)).text(n => n.name || "");
   document.querySelector(".app").classList.toggle("nopanel", panelHidden);
+  morphNext = true;
   drawTrail(); render(cur()); panel(cur()); legend();
+  if (playing) { titleCard(); camera(); }
 }
 
 // ---------- controls ----------
@@ -508,8 +520,9 @@ function drawDays() {
   bx.append("button").attr("class", "play").attr("type", "button").text("Play")
     .on("click", function () {
       if (playing) { stop(); return; }
-      this.textContent = "Pause"; if (di === DAYS.length - 1) setDay(0);
-      playing = setInterval(() => { if (di < DAYS.length - 1) setDay(di + 1); else stop(); }, 2800);
+      this.textContent = "Pause"; document.getElementById("days").classList.add("playing");
+      playing = setInterval(() => { if (di < DAYS.length - 1) setDay(di + 1); else stop(true); }, STEP);
+      setDay(di === DAYS.length - 1 ? 0 : di + 1);
     });
   const maxB = d3.max(DAYS, d => d.buyers);
   const b = bx.selectAll("button.day").data(DAYS).join("button").attr("class", "day").attr("type", "button")
@@ -517,7 +530,36 @@ function drawDays() {
   b.append("span").attr("class", "tick").style("height", d => 6 + 22 * d.buyers / maxB + "px");
   b.append("span").text(d => d.label);
 }
-function stop() { if (playing) clearInterval(playing); playing = null; d3.select("#days .play").text("Play"); }
+function stop(end) {
+  if (playing) clearInterval(playing); playing = null; d3.select("#days .play").text("Play");
+  document.getElementById("days").classList.remove("playing");
+  if (end) svg.transition("cam").duration(reduce ? 0 : 1800).ease(d3.easeCubicInOut).call(zoom.transform, d3.zoomIdentity);  // pull back to the whole city
+  else svg.interrupt("cam");
+}
+// the day's name and its one-line story, over the map, while playing
+function titleCard() {
+  const el = document.getElementById("card"), top = d3.greatest(D.list, n => n.in_w);
+  el.querySelector("b").textContent = D.id === "live" ? "Last 24 hours" : D.label;
+  el.querySelector("span").textContent = `${fmt(D.buyers)} sellers bought again. Most went to ${top ? sym(top) : "nothing"}.`;
+  if (reduce) { el.style.opacity = 1; return; }
+  el.getAnimations().forEach(a => a.cancel());
+  el.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none", offset: .14 }, { opacity: 1, offset: .78 }, { opacity: 0, transform: "translateY(-6px)" }],
+    { duration: STEP - 200, easing: "ease-out", fill: "forwards" });
+}
+// a slow dolly toward the day's tallest tower, halfway between it and the middle of town
+function camera() {
+  if (reduce || mode !== "city" || !PREV.size) return;
+  const W = box.clientWidth, H = box.clientHeight;
+  let tall = null; for (const p of PREV.values()) if (!p.suburb && (!tall || p.h > tall.h)) tall = p;
+  if (!tall) return;
+  const xs = [...PREV.values()].map(p => p.x), ys = [...PREV.values()].map(p => p.y - p.h / 2);
+  const cx = (d3.min(xs) + d3.max(xs)) / 2, cy = (d3.min(ys) + d3.max(ys)) / 2;
+  const fx = (cx + tall.x) / 2, fy = (cy + tall.y - tall.h * .5) / 2, k = W < 600 ? 1.1 : 1.18;
+  let tx = W / 2 - k * fx, ty = H * .54 - k * fy;
+  const roofY = ty + k * (tall.y - tall.h - 90);  // keep the tallest roof, its coin and its name in frame
+  if (roofY < 12) ty += 12 - roofY;
+  svg.transition("cam").duration(STEP).ease(d3.easeSinInOut).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+}
 
 function go(mint) {
   stop();
@@ -644,7 +686,8 @@ function render(mint, instant) {
   g.transition().delay(t / 3).duration(t).style("opacity", 1);
   const isFocus = !!(mint && D.by[mint]);
   world = null; layer = g.attr("transform", zT);
-  if (mode === "city" && city(g, W, H, isFocus ? mint : null)) { d3.select("#legend").style("display", null); return; }
+  const M = morphNext && mode === "city" && !isFocus && PREV.size && TM ? PREV : null; morphNext = false; PREV = new Map();
+  if (mode === "city" && city(g, W, H, isFocus ? mint : null, M)) { d3.select("#legend").style("display", null); return; }
   d3.select("#legend").style("display", isFocus ? "none" : null);
   isFocus ? focus(g, mint, W, H) : overview(g, W, H);
 }
@@ -741,7 +784,8 @@ const DIST = [
   { k: "mid", label: "Midtown", sub: "3 to 30 days old", test: a => a !== null && a < 720 },
   { k: "old", label: "Old town", sub: "a month or older", test: () => true },
 ];
-function city(g, W, H, mint) {
+function city(g, W, H, mint, M = null) {
+  const ease = d3.easeCubicInOut;
   const { nodes: tops, rest, size, empty, group } = pick(W);
   const nodes = [...tops, ...rest.map(n => ({ ...n, suburb: true }))];
   if (!nodes.length) { g.append("text").attr("class", "empty").attr("x", W / 2).attr("y", H / 2.4).attr("text-anchor", "middle").text(empty); return true; }
@@ -778,12 +822,23 @@ function city(g, W, H, mint) {
   world.append("path").attr("class", "asphalt").attr("d", poly([P(-.6, -.6), P(GX + .6, -.6), P(GX + .6, GY + .6), P(-.6, GY + .6)]));
   world.selectAll("path.plot").data(blocks).join("path").attr("class", b => "plot " + b.cls)
     .attr("d", b => poly([P(b.gx - .1, b.gy - .1), P(b.gx + b.S + .1, b.gy - .1), P(b.gx + b.S + .1, b.gy + b.S + .1), P(b.gx - .1, b.gy + b.S + .1)]));
+  if (M) world.selectAll(".asphalt, .plot").style("opacity", 0).transition().duration(TM * .6).ease(ease).style("opacity", 1);
   // towers, back to front
   const nx = n => { const o = showNext && outcome(n.mint); return o && o.next !== null ? o.next : null; };
   const list = nodes.map(n => { const [x, y] = P(n.gx + .5, n.gy + .5); return { ...n, x, y, h: hOf(n), s: wOf(n) }; })
     .sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy) || a.gx - b.gx);
   const by = new Map(list.map(n => [n.mint, n]));
   const HW = tw / 2, HH = th / 2;
+  // a tower that stood yesterday too (same kind of building) morphs from where it stood; the rest sink or rise
+  const was = n => { const p = M && M.get(n.mint); return p && p.suburb === !!n.suburb ? p : null; };
+  if (M) {
+    g.interrupt().style("opacity", 1);
+    const old = svg.selectAll("g.layer").filter(function () { return this !== g.node(); });
+    old.selectAll("g.bld, g.tag").filter(n => n && by.has(n.mint) && was(by.get(n.mint))).style("opacity", 0);
+    old.selectAll("g.bld:not(.tag) > g.body").transition().duration(TM * .45).ease(d3.easeCubicIn).attr("transform", "scale(1,0.02)");
+    old.selectAll(".roof, g.tag, .plot, .asphalt").transition().duration(TM * .35).style("opacity", 0);
+    old.interrupt().transition().delay(TM * .3).duration(TM * .3).style("opacity", 0).remove();
+  }
   const bs = world.selectAll("g.bld").data(list, n => n.mint).join("g")
     .attr("class", n => { let c = "bld" + (n.suburb ? " suburb" : ""); const v = nx(n); if (v !== null) c += v <= -.2 ? " hit" : v >= .2 ? " gain" : ""; if (n.mint === mint) c += " sel"; return c; })
     .attr("transform", n => `translate(${n.x},${n.y})`).attr("tabindex", 0).attr("role", "button")
@@ -791,6 +846,8 @@ function city(g, W, H, mint) {
     .on("click", (ev, n) => go(n.mint))
     .call(b => b.append("title").text(n => `${sym(n)}: ${n.in_w} wallets bought it (${pct(n.share)})`))
     .on("keydown", (ev, n) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(n.mint); } });
+  bs.filter(was).attr("transform", n => `translate(${was(n).x},${was(n).y})`)
+    .transition().duration(TM).ease(ease).attr("transform", n => `translate(${n.x},${n.y})`);
   const body = bs.append("g").attr("class", "body");
   const col = n => d3.color(risk(n).c), hwO = n => HW * n.s, hhO = n => HH * n.s;
   const quad = pts => "M" + pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L") + "Z";
@@ -837,9 +894,13 @@ function city(g, W, H, mint) {
     b.append("path").attr("fill", c.darker(.35).formatHex()).attr("d", quad(T.map(([x, y]) => [x * k, -h + (y + h) * k])));
   });
   // the city rises when a day opens
-  if (T) body.attr("transform", "scale(1,0.02)").transition().delay(n => 60 + (n.gx + n.gy) * 25).duration(T).ease(d3.easeCubicOut).attr("transform", "scale(1,1)");
+  const riseAt = n => M ? TM * .35 + (n.gx + n.gy) * 14 : 60 + (n.gx + n.gy) * 25, riseFor = M ? TM * .65 : T;
+  if (T) body.filter(n => !was(n)).attr("transform", "scale(1,0.02)").transition().delay(riseAt).duration(riseFor).ease(d3.easeCubicOut).attr("transform", "scale(1,1)");
+  body.filter(was).attr("transform", n => `scale(${was(n).s / n.s},${was(n).h / n.h})`).transition().duration(TM).ease(ease).attr("transform", "scale(1,1)");
   const roof = bs.filter(n => !n.suburb).append("g").attr("class", "roof").attr("transform", n => `translate(0,${-n.h - hhO(n)})`);
-  if (T) roof.style("opacity", 0).transition().delay(n => 60 + (n.gx + n.gy) * 25 + T * .7).duration(T / 2).style("opacity", 1);
+  if (T) roof.filter(n => !was(n)).style("opacity", 0).transition().delay(n => riseAt(n) + riseFor * .7).duration(T / 2).style("opacity", 1);
+  roof.filter(was).attr("transform", n => `translate(0,${-was(n).h - was(n).hh})`)
+    .transition().duration(TM).ease(ease).attr("transform", n => `translate(0,${-n.h - hhO(n)})`);
   // coin sign above the roof
   const cr = Math.max(8, Math.min(20, HW * .55));
   roof.append("clipPath").attr("id", n => "k" + n.mint).append("circle").attr("cy", -cr - 4).attr("r", cr);
@@ -872,7 +933,9 @@ function city(g, W, H, mint) {
   const named = world.append("g").attr("class", "labels").attr("pointer-events", "none").selectAll("g").data(list.filter(n => room.has(n.mint))).join("g")
     .attr("class", "bld tag").each(n => { n.lx = n.x; n.ly = n.y - n.h - hhO(n) - 2 * cr - 4; })  // anchored on top of the coin sign
     .attr("transform", n => `translate(${n.lx},${n.ly}) scale(${1 / zT.k})`);  // names keep their screen size when zooming
-  if (T) named.style("opacity", 0).transition().delay(n => 60 + (n.gx + n.gy) * 25 + T).duration(T / 2).style("opacity", 1);
+  if (T) named.filter(n => !(was(n) && was(n).lx !== undefined)).style("opacity", 0).transition().delay(n => riseAt(n) + riseFor).duration(T / 2).style("opacity", 1);
+  named.filter(n => was(n) && was(n).lx !== undefined).attr("transform", n => `translate(${was(n).lx},${was(n).ly}) scale(${1 / zT.k})`)
+    .transition().duration(TM).ease(ease).attr("transform", n => `translate(${n.lx},${n.ly}) scale(${1 / zT.k})`);
   named.append("text").attr("class", "csym").attr("text-anchor", "middle").attr("y", -18).text(n => sym(n));
   named.append("text").attr("class", n => "csub" + (nx(n) === null ? "" : nx(n) >= 0 ? " up" : " down")).attr("text-anchor", "middle").attr("y", -5)
     .text(n => { const v = nx(n); return v !== null ? `${ret(v)} next day` : sub(n); });
@@ -894,6 +957,7 @@ function city(g, W, H, mint) {
     world.select(".bld.sel").raise();
   }
   world.select("g.labels").raise();
+  if (!mint) for (const n of list) PREV.set(n.mint, { x: n.x, y: n.y, h: n.h, hh: hhO(n), s: n.s, suburb: !!n.suburb, lx: n.lx, ly: n.ly });
   return true;
 }
 
