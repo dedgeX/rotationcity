@@ -1095,7 +1095,6 @@ function overviewPanel(p) {
   const piles = D.edges.filter(e => e.pile).sort((a, b) => b.pile.w - a.pile.w);
   if (piles.length) { el(p, "h3", "", "Same-hour moves");
     piles.slice(0, 6).forEach(e => el(p, "p", "rushnote", `${e.pile.w} wallets sold ${sym(D.by[e.s])} and bought ${sym(D.by[e.d])} within one hour (${hour(e.pile.t)}).`)); }
-  const notes = el(p, "p", "full"); notes.append("a").attr("href", "notes/").text("Read the lab notes: method, every experiment, the next-day test");
   foot(p);
 }
 
