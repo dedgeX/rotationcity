@@ -197,7 +197,11 @@ details p{margin:8px 0 0}
   .chip{white-space:nowrap;flex:none}
   .row{gap:6px 8px}
   .search input{width:150px}
-  .days{left:10px;bottom:10px;padding:6px 8px}
+  .days{left:10px;bottom:10px;padding:6px 8px;gap:1px;scrollbar-width:none}
+  .days button{padding:4px 2px;font-size:11px}
+  .days .tick{width:12px}
+  .days .mo{display:none}
+  .days .play{padding:6px 9px;margin-right:4px;font-size:13px}
   aside{padding:20px 16px 40px}
 }
 </style>
@@ -537,7 +541,11 @@ function drawDays() {
     ? `Last 24 hours: sells ${hour(d.window[0])} to ${hour(d.window[1])}. A full UTC day joins the strip two days later, after 01:00 UTC, once all its sellers have been followed for 24 hours.`
     : `${d.label}: ${fmt(d.buyers)} wallets bought something`);
   b.append("span").attr("class", "tick").style("height", d => 6 + 22 * d.buyers / maxB + "px");
-  b.append("span").text(d => d.label);
+  // "Nov 25": the month part hides on phones, where 15+ days must fit in one row
+  const lab = b.append("span");
+  lab.append("span").attr("class", "mo").text(d => /^[A-Za-z]+ \d/.test(d.label) ? d.label.replace(/\d+$/, "") : "");
+  lab.append("span").text(d => /^[A-Za-z]+ \d/.test(d.label) ? d.label.match(/\d+$/)[0] : d.label);
+  bx.node().scrollLeft = bx.node().scrollWidth;  // when it overflows (phones), start on the newest day
 }
 function stop(end) {
   if (playing) clearInterval(playing); playing = null; d3.select("#days .play").text("Play");
