@@ -533,6 +533,9 @@ function drawDays() {
   const maxB = d3.max(DAYS, d => d.buyers);
   const b = bx.selectAll("button.day").data(DAYS).join("button").attr("class", "day").attr("type", "button")
     .attr("aria-label", d => `${d.label}: ${d.buyers} wallets bought something`).on("click", (ev, d) => { stop(); setDay(DAYS.indexOf(d)); });
+  b.attr("title", d => d.id === "live"
+    ? `Last 24 hours: sells ${hour(d.window[0])} to ${hour(d.window[1])}. A full UTC day joins the strip two days later, after 01:00 UTC, once all its sellers have been followed for 24 hours.`
+    : `${d.label}: ${fmt(d.buyers)} wallets bought something`);
   b.append("span").attr("class", "tick").style("height", d => 6 + 22 * d.buyers / maxB + "px");
   b.append("span").text(d => d.label);
 }

@@ -31,8 +31,9 @@ def main():
     if os.path.exists(os.path.join(src, "bubbles.json")):
         live = json.load(open(os.path.join(src, "bubbles.json")))
         json.dump(slim(live), open(os.path.join(out, "days", "live.json"), "w"), separators=(",", ":"))
-        end = time.strftime("%b %-d", time.gmtime(live["window"][1]))
-        metas.append({"id": "live", "label": end, "file": "days/live.json"})
+        # "Live", not a date: its window straddles two days, and a date label made the newest
+        # full day (collected after 01:00 UTC two days later) look skipped
+        metas.append({"id": "live", "label": "Live", "file": "days/live.json"})
     json.dump(metas, open(os.path.join(out, "days.json"), "w"), indent=1)
     for extra in ("outcomes.json",):
         if os.path.exists(os.path.join(src, extra)):
