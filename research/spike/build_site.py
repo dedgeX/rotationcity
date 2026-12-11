@@ -4,7 +4,7 @@ usage: python3 -I build_site.py <data_dir> <out_dir> [max_days]
   data_dir holds bubbles.json (live) and day_YYYY-MM-DD.json files, optional outcomes.json and img/.
 Only aggregate numbers go out: the day files never contain wallet addresses.
 """
-import json, os, shutil, sys, time
+import datetime as dt, json, os, shutil, sys, time
 
 KEEP = ("sym", "name", "img", "fdv", "in_w", "in_usd", "out_w", "src", "rush", "created", "liq", "pool",
         "in_wc", "in_usd_c", "out_wc", "launch_w", "fleet")
@@ -31,9 +31,14 @@ def main():
     if os.path.exists(os.path.join(src, "bubbles.json")):
         live = json.load(open(os.path.join(src, "bubbles.json")))
         json.dump(slim(live), open(os.path.join(out, "days", "live.json"), "w"), separators=(",", ":"))
-        # "Live", not a date: its window straddles two days, and a date label made the newest
-        # full day (collected after 01:00 UTC two days later) look skipped
-        metas.append({"id": "live", "label": "Live", "file": "days/live.json"})
+        # The live view is labelled as the next day still to be collected (newest full day + 1):
+        # most of its sells fall on that day, and it can never repeat a date already on the strip.
+        # That day is collected as a full day after 01:00 UTC two days later.
+        nxt = (dt.date.fromisoformat(metas[-1]["id"]) + dt.timedelta(days=1) if metas
+               else dt.datetime.fromtimestamp(live["window"][1] - 12 * 3600, dt.timezone.utc).date())
+        fmt = lambda d: f"{d:%b} {d.day}"
+        label, ready = fmt(nxt), fmt(nxt + dt.timedelta(days=2))
+        metas.append({"id": "live", "label": label, "pending": True, "ready": ready, "file": "days/live.json"})
     json.dump(metas, open(os.path.join(out, "days.json"), "w"), indent=1)
     for extra in ("outcomes.json",):
         if os.path.exists(os.path.join(src, extra)):
